@@ -1,0 +1,191 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"linkdesk/link"
+	"net"
+	"strings"
+	"time"
+)
+
+const (
+	idle = iota
+	finding
+	dialing
+	checking
+	waiting
+	online
+	stopping
+)
+
+const initialHint = "打开 Mac 端的邻键，即可发现设备。也可直接填写 IP。"
+
+var (
+	legacySession bool
+	stage         int
+	remote        bool
+	hint          = initialHint
+	code          string
+	cancel        context.CancelFunc
+	answer        chan bool
+
+	pending = make(chan func(), 64)
+)
+
+func queue(f func()) {
+	pending <- f
+	ui("PostMessageW", mainWindow, 0x8001, 0, 0)
+}
+func end() {
+	if cancel == nil || stage == stopping {
+		return
+	}
+	cancel()
+	stage = stopping
+	hint = "正在断开…"
+	update()
+}
+func action() {
+	switch stage {
+	case idle:
+		ip := net.ParseIP(strings.TrimSpace(address()))
+		if !link.Local(ip) {
+			hint = "请输入 Mac 显示的局域网 IPv4 地址，例如 192.168.1.25。"
+			update()
+			ui("SetFocus", edit)
+			return
+		}
+		stage = dialing
+		page = devicesPage
+		hint = "正在建立加密连接…"
+		ctx, stop := context.WithCancel(context.Background())
+		cancel = stop
+		update()
+		go func(s settings) {
+			msg := session(ctx, ip.String(), s)
+			if ctx.Err() != nil {
+				msg = "连接已取消，键鼠由 Windows 控制。"
+			}
+			stop()
+			queue(func() {
+				stage = idle
+				legacySession = false
+				cancel = nil
+				answer = nil
+				remote = false
+				code = ""
+				hint = msg
+				ui("ShowWindow", overlay, 0)
+				update()
+			})
+		}(options)
+	case checking:
+		if answer == nil {
+			return
+		}
+		answer <- true
+		answer = nil
+		stage = waiting
+		hint = "请在 Mac 上点击「数字一致，允许控制」。"
+		update()
+	case online, dialing, waiting:
+		end()
+	}
+}
+func session(ctx context.Context, ip string, s settings) string {
+	d := net.Dialer{Timeout: 5 * time.Second}
+	raw, err := d.DialContext(ctx, "tcp4", fmt.Sprintf("%s:%d", ip, link.Port))
+	if err != nil {
+		return "连接失败。检查 Mac 地址、局域网和防火墙，然后重试。"
+	}
+	defer raw.Close()
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	unblock := context.AfterFunc(ctx, func() { raw.Close() })
+	defer unblock()
+	c := tls.Client(raw, link.ClientTLS())
+	c.SetDeadline(time.Now().Add(6 * time.Second))
+	if c.HandshakeContext(ctx) != nil {
+		return "无法握手。请确认 Mac 已授权辅助功能且未被其他设备占用。"
+	}
+	legacy := c.ConnectionState().NegotiatedProtocol == link.Legacy
+	if legacy && !s.Legacy() {
+		return "旧版 Mac 仅支持左右居中排列。请更新 Mac 端，或改用左右居中。"
+	}
+	err = link.Pair(ctx, c, false, func(task context.Context, digits string) bool {
+		a := make(chan bool, 1)
+		queue(func() {
+			if task.Err() != nil {
+				return
+			}
+			stage = checking
+			answer = a
+			code = digits
+			hint = "两边的 8 位数字完全一致时，才在两台电脑上确认。"
+			update()
+		})
+		select {
+		case ok := <-a:
+			return ok
+		case <-task.Done():
+			return false
+		}
+	})
+	if err != nil {
+		return "未完成配对。请确认 Mac 已授权辅助功能、没有其他连接，再重试。"
+	}
+	out := make(chan link.Frame, 512)
+	back := make(chan int32, 1)
+	go func() {
+		defer stop()
+		link.Send(ctx, c, out, func(y int32) {
+			select {
+			case back <- y:
+			default:
+			}
+		})
+	}()
+	notify := func(mac bool, p point) {
+		queue(func() {
+			if stage != online {
+				return
+			}
+			remote = mac
+			if mac {
+				hint = "正在控制 Mac。按 F12 可立即返回 Windows。"
+				ui("SetWindowPos", overlay, ^uintptr(0), uintptr(int(p.X)-px(90)), uintptr(int(p.Y)-px(21)), uintptr(px(180)), uintptr(px(42)), 0x50)
+			} else {
+				hint = connectedHint()
+				ui("ShowWindow", overlay, 0)
+			}
+			update()
+		})
+	}
+	err = runHooks(ctx, s, out, back, stop, notify, func() {
+		queue(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			legacySession = legacy
+			stage = online
+			code = ""
+			hint = connectedHint()
+			update()
+		})
+	})
+	if err != nil {
+		return err.Error()
+	}
+	return "连接已断开，键鼠已返回 Windows。请重新连接。"
+}
+func connectedHint() string {
+	if !options.Edge {
+		return "按 F12 在两台电脑间切换。最小化窗口后仍可使用。"
+	}
+	if legacySession {
+		return "已连接旧版 Mac，可使用左右居中布局和按键映射。"
+	}
+	return "移到屏幕" + options.Name() + "侧的相邻区域并稍停，或按 F12 切换到 Mac。"
+}

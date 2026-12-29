@@ -1,0 +1,13 @@
+/build/
+/win/*.syso
+*.exe
+*.app/
+*.zip
+*.test
+*.pyc
+__pycache__/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+settings-v2.json
