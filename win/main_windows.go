@@ -473,7 +473,7 @@ func create() bool {
 	ui("AdjustWindowRectEx", uintptr(unsafe.Pointer(&r)), style, 0, 0)
 	w, h := r.Right-r.Left, r.Bottom-r.Top
 	x, y := (work.Left+work.Right-w)/2, (work.Top+work.Bottom-h)/2
-	mainWindow = ui("CreateWindowExW", 0, uintptr(unsafe.Pointer(str(class))), uintptr(unsafe.Pointer(str("邻键  ·  LinkDesk 2.3"))), style, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
+	mainWindow = ui("CreateWindowExW", 0, uintptr(unsafe.Pointer(str(class))), uintptr(unsafe.Pointer(str("邻键  ·  LinkDesk 2.3.1"))), style, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
 	if mainWindow == 0 {
 		return false
 	}

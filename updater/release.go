@@ -19,18 +19,21 @@ import (
 	"unicode"
 )
 
-const Version = "2.3.0"
+const Version = "2.3.1"
 const repository = "tuotian6666-gif/LinkDesk"
 const feed = "https://api.github.com/repos/" + repository + "/releases/latest"
+const latestPage = "https://github.com/" + repository + "/releases/latest"
+const tagPrefix = "https://github.com/" + repository + "/releases/tag/"
 const base = "https://github.com/" + repository + "/releases/download/"
 const maxDownload = 64 << 20
 const windowsAsset = "LinkDesk.exe"
 const macAsset = "LinkDesk-Mac.zip"
 
 var (
-	errNetwork  = errors.New("无法连接 GitHub，请检查网络后重试。")
-	errMetadata = errors.New("发布信息不完整或格式不正确，请稍后重试。")
-	errVerify   = errors.New("更新包校验失败，已取消安装。")
+	errNetwork   = errors.New("无法连接 GitHub，请检查网络后重试。")
+	errRateLimit = errors.New("GitHub 暂时限制访问，请稍后重试。")
+	errMetadata  = errors.New("发布信息不完整或格式不正确，请稍后重试。")
+	errVerify    = errors.New("更新包校验失败，已取消安装。")
 )
 
 type asset struct {
@@ -164,7 +167,7 @@ func request(ctx context.Context, client *http.Client, url string, maxBytes int6
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden {
-		return nil, errors.New("GitHub 暂时限制访问，请稍后重试。")
+		return nil, errRateLimit
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, errNetwork
@@ -182,11 +185,59 @@ func request(ctx context.Context, client *http.Client, url string, maxBytes int6
 	return b, nil
 }
 
+func fallbackCheckLatestPage(ctx context.Context, baseClient *http.Client) (*candidate, error) {
+	noRedir := &http.Client{
+		Transport: baseClient.Transport,
+		Timeout:   baseClient.Timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestPage, nil)
+	if err != nil {
+		return nil, errRateLimit
+	}
+	req.Header.Set("User-Agent", "LinkDesk/"+Version)
+	resp, err := noRedir.Do(req)
+	if err != nil {
+		return nil, errRateLimit
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusFound && resp.StatusCode != http.StatusMovedPermanently && resp.StatusCode != http.StatusTemporaryRedirect {
+		return nil, errRateLimit
+	}
+	loc := resp.Header.Get("Location")
+	if !strings.HasPrefix(loc, tagPrefix) {
+		return nil, errRateLimit
+	}
+	tag := strings.TrimPrefix(loc, tagPrefix)
+	next, ok := version(tag)
+	if !ok {
+		return nil, errRateLimit
+	}
+	current, ok := version("v" + Version)
+	if !ok {
+		return nil, errRateLimit
+	}
+	for i, n := range next {
+		if n > current[i] {
+			return nil, fmt.Errorf("发现新版 %s，但 GitHub API 暂时限流，请稍后重试或前往 Releases 页面下载。", tag)
+		}
+		if n < current[i] || i == 2 {
+			return nil, nil
+		}
+	}
+	return nil, nil
+}
+
 func check(ctx context.Context, client *http.Client, platform string) (*candidate, error) {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	data, err := request(ctx, client, feed, 1<<20)
 	if err != nil {
+		if errors.Is(err, errRateLimit) {
+			return fallbackCheckLatestPage(ctx, client)
+		}
 		return nil, err
 	}
 	var r release

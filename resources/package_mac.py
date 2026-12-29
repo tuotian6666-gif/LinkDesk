@@ -18,7 +18,7 @@ data=dict(
     CFBundleName='LinkDesk',CFBundleExecutable='LinkDesk',
     CFBundleIdentifier=identifier,CFBundleIconFile='linkdesk.icns',
     CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='2.3.0',CFBundleVersion='5',
+    CFBundleShortVersionString='2.3.1',CFBundleVersion='6',
     LSMinimumSystemVersion='12.0',NSHighResolutionCapable=True,
     NSPrincipalClass='NSApplication',
     NSLocalNetworkUsageDescription='让局域网中的 Windows 电脑查找并连接这台 Mac。',

@@ -114,6 +114,48 @@ func TestCheckAndDownload(t *testing.T) {
 		}
 	}
 }
+func TestRateLimitFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		location string
+		wantErr  string
+	}{
+		{"same-version", "https://github.com/" + repository + "/releases/tag/v" + Version, ""},
+		{"older-version", "https://github.com/" + repository + "/releases/tag/v2.0.0", ""},
+		{"newer-version", "https://github.com/" + repository + "/releases/tag/v9.0.0", "v9.0.0"},
+		{"bad-location", "https://example.org/evil", "暂时限制"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cl := &http.Client{CheckRedirect: allowRedirect, Transport: transport(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.String() {
+				case feed:
+					resp := response("rate limited")
+					resp.StatusCode = http.StatusForbidden
+					return resp, nil
+				case latestPage:
+					resp := response("")
+					resp.StatusCode = http.StatusFound
+					resp.Header.Set("Location", tc.location)
+					return resp, nil
+				default:
+					t.Fatal("unexpected URL:", req.URL.String())
+					return nil, errNetwork
+				}
+			})}
+			c, err := check(t.Context(), cl, "windows")
+			if c != nil {
+				t.Fatalf("fallback should never return unverified candidate: %+v", c)
+			}
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("expected nil error, got %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("expected error containing %q, got %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
 func TestRejectRedirect(t *testing.T) {
 	from, _ := http.NewRequest("GET", base+"v3.0.0/LinkDesk.exe", nil)
 	api, _ := http.NewRequest("GET", feed, nil)

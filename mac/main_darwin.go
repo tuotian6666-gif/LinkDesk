@@ -132,7 +132,7 @@ func initUI() {
 	msg(item, "setSubmenu:", sub)
 	msg(app, "setMainMenu:", menu)
 	window = msg(msg(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", rect{0, 0, 494, 408}, uint64(7), uint64(2), false)
-	msg(window, "setTitle:", str("邻键  ·  LinkDesk 2.3"))
+	msg(window, "setTitle:", str("邻键  ·  LinkDesk 2.3.1"))
 	msg(window, "setReleasedWhenClosed:", false)
 	msg(window, "setDelegate:", delegate)
 	msg(window, "center")

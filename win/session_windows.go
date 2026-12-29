@@ -110,7 +110,7 @@ func action() {
 	}
 }
 func session(ctx context.Context, ip string, s settings) string {
-	d := net.Dialer{Timeout: 5 * time.Second}
+	d := net.Dialer{Timeout: 5 * time.Second, KeepAlive: 5 * time.Second}
 	tail := link.TailIP(net.ParseIP(ip))
 	if tail {
 		own := link.TailAddresses()
@@ -131,6 +131,11 @@ func session(ctx context.Context, ip string, s settings) string {
 		return "连接失败。检查 Mac 地址、局域网和防火墙，然后重试。"
 	}
 	defer raw.Close()
+	if tcp, ok := raw.(*net.TCPConn); ok {
+		_ = tcp.SetNoDelay(true)
+		_ = tcp.SetKeepAlive(true)
+		_ = tcp.SetKeepAlivePeriod(5 * time.Second)
+	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	unblock := context.AfterFunc(ctx, func() { raw.Close() })

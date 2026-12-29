@@ -177,9 +177,9 @@ func SendDesktop(ctx context.Context, c net.Conn, in <-chan Frame, back func(int
 				f = <-in
 				continue
 			}
-			interval := 2 * time.Millisecond
-			if time.Now().Before(burstUntil) {
-				interval = time.Millisecond
+			interval := time.Millisecond
+			if !time.Now().Before(burstUntil) {
+				interval = 1200 * time.Microsecond
 			}
 			remaining := interval - time.Since(last)
 			if remaining <= 0 {

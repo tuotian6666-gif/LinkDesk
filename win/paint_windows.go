@@ -27,13 +27,13 @@ type drawItem struct {
 }
 
 const (
-	ink   = 0x122938
-	muted = 0x576B77
-	mint  = 0x007967
-	sea   = 0x056F63
-	pale  = 0xE3F6F0
-	cloud = 0xF0F4F6
-	line  = 0xD3DFE4
+	ink   = 0x0F1F2E
+	muted = 0x5B7180
+	mint  = 0x008A73
+	sea   = 0x047462
+	pale  = 0xE6F7F2
+	cloud = 0xF2F6F8
+	line  = 0xDCE6EB
 	white = 0xFFFFFF
 )
 
@@ -87,7 +87,7 @@ func fillWhite(dc uintptr, r rect) {
 func render(dc uintptr) {
 	fillWhite(dc, area(0, 0, width, height))
 	label(dc, "邻键", area(28, 11, 64, 46), -25, ink, 0)
-	label(dc, "LinkDesk 2.3", area(88, 15, 98, 41), -14, muted, 0)
+	label(dc, "LinkDesk 2.3.1", area(88, 15, 108, 41), -14, muted, 0)
 	status := []string{"未连接", "正在查找", "正在连接", "核对数字", "等待确认", "已连接", "断开中"}[stage]
 	bg, fg := cloud, muted
 	if stage == online {
@@ -166,11 +166,11 @@ func renderDevices(dc uintptr) {
 	}
 	label(dc, heading, area(28, 195, 111, 33), -16, ink, 0)
 	label(dc, x, area(146, 195, 466, 33), 13, muted, 2)
-	box(dc, area(28, 232, 584, 246), 15, 0x102634, 0x102634)
+	box(dc, area(28, 232, 584, 246), 15, 0x1A3648, 0x264B61)
 	if stage == checking || stage == waiting {
-		label(dc, "两台电脑上的数字必须完全相同", area(44, 266, 552, 34), 16, 0xC4DADE, 1)
-		label(dc, code, area(44, 310, 552, 82), -52, 0x70ECD1, 1)
-		label(dc, "由你发起的请求才可以确认", area(44, 404, 552, 30), 14, 0xC4DADE, 1)
+		label(dc, "两台电脑上的数字必须完全相同", area(44, 266, 552, 34), 16, 0xD6ECEF, 1)
+		label(dc, code, area(44, 310, 552, 82), -52, 0x7CF7DD, 1)
+		label(dc, "由你发起的请求才可以确认", area(44, 404, 552, 30), 14, 0xD6ECEF, 1)
 	} else {
 		drawScreens(dc)
 	}
@@ -179,7 +179,7 @@ func renderDevices(dc uintptr) {
 func drawScreens(dc uintptr) {
 	for x := 56; x < 610; x += 24 {
 		for y := 248; y < 468; y += 24 {
-			draw("SetPixelV", dc, xy(x), xy(y), rgb(0x466472))
+			draw("SetPixelV", dc, xy(x), xy(y), rgb(0x4E7284))
 		}
 	}
 	macX, macY := center(options.Layout)
@@ -189,7 +189,7 @@ func drawScreens(dc uintptr) {
 			x, y = macX-cardW/2, macY-cardH/2
 		}
 		name, desc := "Windows", "本机"
-		fill, stroke, text := 0x263F51, 0x8BA9B6, 0xDCEAF0
+		fill, stroke, text := 0x2D4F65, 0x9CC0CE, 0xE7F3F7
 		if mac {
 			name = "MacBook"
 			desc = "拖动调整"
@@ -198,13 +198,13 @@ func drawScreens(dc uintptr) {
 			}
 		}
 		if remote == mac {
-			fill, stroke, text = 0x164B49, 0x5DE0C7, 0x80F4D9
+			fill, stroke, text = 0x16635B, 0x68F0D6, 0x9AF8E4
 			if stage == online {
 				desc = "正在控制"
 			}
 		}
 		if mac && dragging {
-			fill, stroke = 0x1B5963, 0xFFFFFF
+			fill, stroke = 0x1E6C76, 0xFFFFFF
 		}
 		box(dc, area(x, y, cardW, cardH), 8, fill, stroke)
 		box(dc, area(x+9, y+10, cardW-18, 1), 0, stroke, stroke)
@@ -217,11 +217,11 @@ func drawScreens(dc uintptr) {
 	if options.Vertical() {
 		x := max(cx, macX) - cardW/2
 		y := (cy + macY) / 2
-		box(dc, area(x, y-1, cardW-max(cx-macX, macX-cx), 3), 1, 0x77F3D9, 0x77F3D9)
+		box(dc, area(x, y-1, cardW-max(cx-macX, macX-cx), 3), 1, 0x7CF7DD, 0x7CF7DD)
 	} else {
 		y := max(cy, macY) - cardH/2
 		x := (cx + macX) / 2
-		box(dc, area(x-1, y, 3, cardH-max(cy-macY, macY-cy)), 1, 0x77F3D9, 0x77F3D9)
+		box(dc, area(x-1, y, 3, cardH-max(cy-macY, macY-cy)), 1, 0x7CF7DD, 0x7CF7DD)
 	}
 }
 func renderEditor(dc uintptr) {
@@ -255,8 +255,8 @@ func paint(w uintptr) {
 	defer ui("EndPaint", w, uintptr(unsafe.Pointer(&ps)))
 	if w == overlay {
 		r := area(0, 0, overlayWidth(), 42)
-		box(dc, r, 0, 0x102634, 0x102634)
-		label(dc, overlayHint(), r, -15, 0x79E8D4, 1)
+		box(dc, r, 0, 0x163242, 0x264B61)
+		label(dc, overlayHint(), r, -15, 0x8CF8E2, 1)
 		return
 	}
 	buf := draw("CreateCompatibleDC", dc)
