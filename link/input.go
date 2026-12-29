@@ -170,13 +170,53 @@ func Receive(conn net.Conn, s Sink) error {
 	return ReceiveSession(conn, s, nil)
 }
 func ReceiveSession(conn net.Conn, s Sink, board *Clipboard) error {
+	return ReceiveDesktop(conn, s, board, nil, nil)
+}
+func ReceiveDesktop(conn net.Conn, s Sink, board *Clipboard, files *Files, prefs *PreferenceSync) error {
 	r := Receiver{Sink: s}
 	defer r.Release()
+	var sent Display
+	announce := func(w, h int32) error {
+		sent = Display{w, h}
+		conn.SetWriteDeadline(time.Now().Add(time.Second))
+		return (Frame{displaySize, w, h}).Write(conn)
+	}
+	if prefs != nil {
+		if err := announce(s.Size()); err != nil {
+			return err
+		}
+	}
 	for {
 		conn.SetReadDeadline(time.Now().Add(Timeout))
 		in, err := Read(conn)
 		if err != nil {
 			return err
+		}
+		if in.Kind == preferenceSnapshot {
+			if err := prefs.handle(in, conn); err != nil {
+				return err
+			}
+			continue
+		}
+		if in.Kind == DragBegin || in.Kind == DragEnd {
+			if in.Kind == DragBegin && !r.active {
+				return errPacket
+			}
+			if err := files.Signal(in); err != nil {
+				return err
+			}
+			if in.Kind == DragBegin {
+				r.edge = false
+			} else if in.X == 0 && r.active {
+				r.edge = true
+			}
+			continue
+		}
+		if in.Kind >= fileOffer && in.Kind <= fileStop || in.Kind == edgeOffer {
+			if err := files.handle(in, conn); err != nil {
+				return err
+			}
+			continue
 		}
 		if in.Kind == clipOffer || in.Kind == clipText {
 			if err := board.handle(in, conn); err != nil {
@@ -187,6 +227,23 @@ func ReceiveSession(conn net.Conn, s Sink, board *Clipboard) error {
 		out, err := r.Apply(in)
 		if err != nil {
 			return err
+		}
+		if prefs != nil && in.Kind == Enter && (sent.Width != r.width || sent.Height != r.height) {
+			if err := announce(r.width, r.height); err != nil {
+				return err
+			}
+		}
+		if files != nil {
+			if in.Kind == Enter {
+				files.prioritizeInput()
+			}
+			if in.Kind == Enter && r.edge {
+				l := r.layout
+				files.Layout.Store(&l)
+			}
+			if !r.active {
+				files.Layout.Store(nil)
+			}
 		}
 		if out.Kind != 0 {
 			conn.SetWriteDeadline(time.Now().Add(time.Second))

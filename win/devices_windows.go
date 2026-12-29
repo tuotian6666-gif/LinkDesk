@@ -123,7 +123,7 @@ func addressChanged() {
 }
 func deviceHint() string {
 	if stage == online && remote {
-		return "正在控制 Mac，按 F12 可立即返回 Windows。"
+		return returnHint()
 	}
 	if stage == online {
 		if on, ready := sharedBoard.State(); ready {
@@ -142,7 +142,7 @@ func deviceHint() string {
 	if i := indexOfDevice(selectedIP); i >= 0 && hint == initialHint {
 		switch devices[i].Status {
 		case link.TailOnline:
-			return "Tailscale 已在线。请在这台 Mac 打开邻键 2.1 并核对地址。"
+			return "Tailscale 已在线。请在这台 Mac 打开邻键 2.1 或更高版本并核对地址。"
 		case link.NeedsAccess:
 			return "已发现 Mac，请先在 Mac 的辅助功能设置中允许 LinkDesk。"
 		case link.Occupied:

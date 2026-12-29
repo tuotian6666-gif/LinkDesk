@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>邻键 · LinkDesk 2.1 使用指南</title>
+<title>邻键 · LinkDesk 2.3 使用指南</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#152c39;font:16px/1.75 system-ui,"Microsoft YaHei UI","PingFang SC",sans-serif}
 main{max-width:1030px;margin:auto;padding:30px}header{display:flex;justify-content:space-between;align-items:center;margin:0 0 22px}header b{font-size:22px;letter-spacing:.5px}header span{font-size:13px;color:#49606d}
@@ -22,49 +22,70 @@ html{scroll-padding-top:16px}main{max-width:1060px}header nav{display:flex;gap:1
 @media(max-width:750px){.split,.duo,.hero{grid-template-columns:1fr;gap:18px}figure{max-width:445px;margin:auto}header{align-items:start;flex-direction:column;gap:8px}header nav{gap:13px}.step{grid-template-columns:32px 1fr}.step span{height:32px;line-height:32px}section,article,.hero{padding:18px}main{padding:12px}h1{font-size:30px}h2{font-size:21px}td{font-size:14px}td:first-child{min-width:85px}kbd{font-size:14px}}
 @media print{nav{display:none!important}.hero figcaption{color:#526e7a}figure{break-inside:avoid}figure img{max-width:350px;margin:auto}.duo,.split,.hero{grid-template-columns:1fr 1fr}article,section{padding:16px}.step{margin-top:12px}}
 </style></head><body><main id="top">
-<header><b>邻键 &nbsp; LinkDesk 2.1</b><nav aria-label="章节"><a href="#pair">连接</a><a href="#tail">Tailscale</a><a href="#layout">屏幕布局</a><a href="#keys">按键映射</a><a href="#clip">剪贴板</a><a href="#help">常见问题</a></nav></header>
+<header><b>邻键 &nbsp; LinkDesk 2.3</b><nav aria-label="章节"><a href="#pair">连接</a><a href="#tail">Tailscale</a><a href="#rescue">返回</a><a href="#settings">配对设置</a><a href="#switch">切换键</a><a href="#layout">屏幕布局</a><a href="#keys">按键映射</a><a href="#clip">剪贴板</a><a href="#files">文件</a><a href="#update">更新</a><a href="#help">常见问题</a></nav></header>
 <section class="hero"><div><strong>Windows &nbsp; ↔ &nbsp; MacBook</strong>
 <h1>一套键鼠，<br>在两台电脑间切换</h1>
 <p>键盘和鼠标接在 Windows 上。在 Mac 上打开邻键。两机可以共用可信局域网，也可以通过 Tailscale 跨网连接。</p>
-<p>配对完成后，按 <kbd>F12</kbd> 切换控制。也可以把鼠标移到两块屏幕相邻的边缘，稍停一下就能穿过去。</p>
+<p>配对完成后，默认按 <kbd>F12</kbd> 切换控制。也可以把鼠标移到两块屏幕相邻的边缘，稍停一下就能穿过去。</p>
+<div class="note"><b>卡在 Mac 时</b><br>在 Windows 键盘按 <kbd>Ctrl+Alt+Shift+F12</kbd>，立即断开共享并取回键鼠。重新连接时需要再配对。</div>
 <p>Windows 10 / 11 x64 &nbsp; · &nbsp; macOS 12 或更高版本<br>Mac 通用包支持 Apple 芯片和 Intel。</p></div>
 <figure><img alt="发现两台 Mac 后，Windows 自动选中 MacBook-Air 并填入局域网地址" src="{{window2}}"><figcaption>设备页示例。图中的名称、IP 和配对数字均为演示数据，请以自己屏幕上的信息为准。</figcaption></figure></section>
 <article id="pair"><div class="tag">01 &nbsp; / &nbsp; 首次使用</div><h2>先打开 Mac 接收端，再从 Windows 连接</h2>
-<div class="step"><span>1</span><div><h3>两端使用同一套 2.1 文件</h3><p>如果旧版正在共享，先断开并退出旧版。把新版 <b>LinkDesk-Mac.zip</b> 传到 Mac，在 Mac 上解压，将 <b>LinkDesk.app</b> 拖入“应用程序”后打开。Windows 使用同目录的 <b>LinkDesk.exe</b>。两端都无需安装编程环境。</p></div></div>
+<div class="step"><span>1</span><div><h3>两端使用同一套 2.3 文件</h3><p>如果旧版正在共享，先断开并退出旧版。把新版 <b>LinkDesk-Mac.zip</b> 传到 Mac，在 Mac 上解压，将 <b>LinkDesk.app</b> 拖入“应用程序”后打开。Windows 使用同目录的 <b>LinkDesk.exe</b>。两端都无需安装编程环境。</p></div></div>
 <div class="step"><span>2</span><div><h3>在 Mac 上允许辅助功能</h3><p>点「打开辅助功能设置」，在「系统设置 → 隐私与安全性 → 辅助功能」打开 LinkDesk。列表里没有时，用“＋”添加“应用程序”中的当前版本。macOS 12 可在「系统偏好设置 → 安全性与隐私 → 隐私」找到该权限。若系统询问本地网络或传入连接，只在信任该程序和网络时允许。</p></div></div>
 <div class="step"><span>3</span><div><h3>选择设备，核对地址</h3><p>在 Windows 打开邻键，等待设备列表更新。多台 Mac 同时在线时，从下拉框选中对应的名称和 IP。也可以点「刷新」，或在「Mac IP」框里输入 Mac 窗口显示的 IPv4 地址。确认设备无误后点「连接 MacBook」。</p></div></div>
 <div class="step"><span>4</span><div><h3>在 75 秒内核对两个屏幕上的 8 位数字</h3><p>只在请求由你发起、数字逐位一致时，在 Windows 点「数字一致，确认连接」，再用 Mac 触控板点「数字一致，允许控制」。数字不一致或请求陌生时请拒绝。发现设备不会自动授予控制权。</p></div></div>
-<div class="step"><span>5</span><div><h3>用 F12 试一次往返</h3><p>在 Mac 上打开空白文档。松开其他按键和鼠标键，按 Windows 键盘的 <kbd>F12</kbd>，在文档里输入几个字。再按一次返回 Windows。如果功能键默认控制音量等功能，可试 <kbd>Fn</kbd> + <kbd>F12</kbd>。</p></div></div>
-<div class="duo"><figure><img loading="lazy" alt="Windows 的配对确认界面，示例数字为 1234 5678" src="{{pair2}}"><figcaption>图中的 8 位数字只适用于演示。每次连接都要核对两台机器本次显示的数字。</figcaption></figure><figure><img loading="lazy" alt="连接后界面右上角显示控制 Mac，操作按钮改为断开连接" src="{{connected2}}"><figcaption>看到「控制 Mac」时，键鼠操作会发给 Mac。按 F12 返回 Windows 后，连接仍会保留。</figcaption></figure></div>
+<div class="step"><span>5</span><div><h3>用切换快捷键试一次往返</h3><p>在 Mac 上打开空白文档。松开其他按键和鼠标键，按 Windows 上设置的快捷键（默认 <kbd>F12</kbd>），在文档里输入几个字。再按一次返回 Windows。如果功能键默认控制音量等功能，可试 <kbd>Fn</kbd> + <kbd>F12</kbd>。</p></div></div>
+<div class="duo"><figure><img loading="lazy" alt="Windows 的配对确认界面，示例数字为 1234 5678" src="{{pair2}}"><figcaption>图中的 8 位数字只适用于演示。每次连接都要核对两台机器本次显示的数字。</figcaption></figure><figure><img loading="lazy" alt="连接后界面右上角显示控制 Mac，操作按钮改为断开连接" src="{{connected2}}"><figcaption>看到「控制 Mac」时，键鼠操作会发给 Mac。用快捷键或贴边返回 Windows 后，连接仍会保留。</figcaption></figure></div>
 <div class="note"><b>首次打开时的安全提示</b><br>Windows 程序没有发布者证书。Mac 包采用本地临时签名，未经 Apple 公证。如果系统无法验证开发者，先核对文件来源和下方校验值。确认可信后，可在尝试打开后的「系统设置 → 隐私与安全性」中查找「仍要打开」。若系统明确报告恶意软件或文件损坏，请停止并重新核对文件。无需关闭系统安全保护。</div></article>
 <article id="tail"><div class="tag">跨网连接</div><h2>从列表选择 Tailscale 的 100.x 地址</h2>
-<div class="split"><div><h3>两台电脑都要运行邻键 2.1</h3><p>先让两端的 Tailscale 在线并允许互访。Mac 上打开新版邻键，检查辅助功能授权。Windows 点「刷新」，选择名称前带有 Tailscale 的那条记录。也可手动输入 Mac 的 Tailscale IPv4 地址。</p>
+<div class="split"><div><h3>两台电脑都要运行邻键 2.1 或更高版本</h3><p>先让两端的 Tailscale 在线并允许互访。Mac 上打开新版邻键，检查辅助功能授权。Windows 点「刷新」，选择名称前带有 Tailscale 的那条记录。也可手动输入 Mac 的 Tailscale IPv4 地址。</p>
 <h3>核对地址再配对</h3><p>列表中的「在线」表示 Tailscale 已看到该设备。Mac 端还须打开邻键。「连接 MacBook」后，照常核对两个屏幕上的 8 位数字。网络访问策略与 Mac 防火墙需允许 TCP 48571，Mac 的 Tailscale 也要允许入站连接。</p>
-<h3>判断卡顿来自哪里</h3><p>连接后，Windows 顶部会显示实际使用的地址类型及最近的心跳往返时间。两机在同一路由器下时，可以分别试局域网与 Tailscale，选择波动更小的地址。若刚进入 Mac 时停顿，先确认已开启「快速切换」。也可用 F12 跳过贴边等待。</p></div>
+<h3>判断卡顿来自哪里</h3><p>连接后，Windows 顶部会显示实际使用的地址类型及最近的心跳往返时间。两机在同一路由器下时，可以分别试局域网与 Tailscale，选择波动更小的地址。若刚进入 Mac 时停顿，先确认已开启「快速切换」。也可用已开启的快捷键跳过贴边等待。</p></div>
 <figure><img loading="lazy" alt="设备下拉框已选中标有 Tailscale 和 100.x 地址的在线 Mac" src="{{tailscale2}}"><figcaption>列表会分别列出局域网与 Tailscale 地址。图中地址仅用于演示。</figcaption></figure></div></article>
+<article id="rescue"><div class="tag">返回与截屏</div><h2>指针到达边缘，怎样回到 Windows？</h2>
+<div class="step"><span>1</span><div><h3>向 Windows 所在的方向推</h3><p>例如 Mac 在左侧，就从 Mac 的右边缘向右推。普通返回仍然保持连接。两端都用 2.3 时，Windows 根据 Mac 主屏尺寸独立判断返回位置。刚切回的 320 毫秒内，会暂停自动贴边切换。</p></div></div>
+<div class="step"><span>2</span><div><h3>遇到错位或按键没松开</h3><p>先松开按键和鼠标按钮。在朝向 Windows 的边缘继续向外推至少半秒，累计推过约 80 像素。此操作会结束当前拖选。已关闭贴边切换或正在跨屏传文件时，请使用快捷键。</p></div></div>
+<div class="step"><span>3</span><div><h3>没有响应就紧急断开</h3><p>在 Windows 键盘按 <kbd>Ctrl+Alt+Shift+F12</kbd>。常规切换键关闭、改绑、正在录入或拖放时也可使用。功能键默认控制音量时，可能还要按住 Fn。控制 Mac 时约 1.1 秒未收到新心跳响应，Windows 会尝试自动断开。重新连接前请再次核对数字。</p></div></div>
+<h3>在 Windows 截图</h3><p>如果你的截图工具已经绑定 <kbd>Alt+W</kbd>，先切回 Windows 再按。邻键不注册这个快捷键。框选期间暂停贴边，松开鼠标或按 Esc 即可恢复。请勿将同一组合设为普通切换键。<kbd>Win+Shift+S</kbd> 和 <kbd>PrtSc</kbd> 优先交给 Windows 处理，实际响应取决于系统和截图工具的设置。</p></article>
+<article id="settings"><div class="tag">2.3 &nbsp; / &nbsp; 双端设置</div><h2>在 Mac 上调整配对设置</h2>
+<p>两端升级到 2.3 并核对配对数字后，点击 Mac 窗口左上角的「配对设置…」。打开时显示 Windows 当前值。可以调整方位、偏移、贴边与快速切换、反向滚动、基础键位、摇动放大、自动发现和切换快捷键。</p>
+<p>每次修改会自动发给 Windows。看到「已同步」再继续。若两端同时修改，请按面板显示的最新值重试。控制 Mac 时保留这次进入时的返回方式，下一次切换使用新设置。自定义按键映射请在 Windows 编辑。</p>
+<div class="note">剪贴板和文件接收权限单独确认。先将共享键鼠切回 Windows，再用 Mac 自己的鼠标或触控板在 Mac 上确认。</div></article>
+<article id="switch"><div class="tag">2.3 &nbsp; / &nbsp; Windows 偏好</div><h2>把切换键改成自己顺手的组合</h2>
+<p>在「设备与屏幕」或「按键映射」底部勾选「切换快捷键」，点击中间的「重新录入」。例如按下 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F9</kbd> 再松开，按钮会显示刚保存的组合。两次切换使用同一组键。也可以将鼠标停留在录入按钮上，按中键或侧键。</p>
+<p>按 Esc 取消录入。点「恢复 F12」可重新开启并重置。系统保留的快捷键有时会被 Windows 拦截，请换一个组合。关闭快捷键后，可以从相邻边缘来回切换。两个开关都关闭时，键鼠留在 Windows，仍能单独同步剪贴板。</p>
+<h3>摇动放大鼠标</h3><p>在 Windows 设备页、Mac IP 输入框右侧勾选「摇动放大鼠标」。即使没连 Mac，只要邻键在运行，快速左右或上下摇几次，指针就会短暂放大至约 3.2 倍，随后自动缩回。该功能默认关闭，按住鼠标键或控制 Mac 时暂停。</p></article>
 <article id="layout"><div class="tag">02 &nbsp; / &nbsp; 屏幕布局</div><h2>把 MacBook 拖到桌面上的实际位置</h2>
-<div class="split"><div><h3>选择方向</h3><p>在「设备与屏幕」里，Windows 卡片固定在中央。将 MacBook 拖到左、右、上或下方，或直接点击方向按钮。默认在右侧。控制 Mac 时先按 F12 回到 Windows，便可调整布局。</p>
+<div class="split"><div><h3>选择方向</h3><p>在「设备与屏幕」里，Windows 卡片固定在中央。将 MacBook 拖到左、右、上或下方，或直接点击方向按钮。默认在右侧。控制 Mac 时先回到 Windows，便可调整布局。</p>
 <h3>沿边微调</h3><p>拖动卡片沿边滑动，每步 5%，最大可错开 70%。亮线表示能穿过去的部分。图中 Mac 在上方且向右移动了 25%，两边有 75% 的重叠区域。「居中对齐」会清零偏移。</p>
-<h3>沿同一条边返回</h3><p>把指针移到 Windows 对应的外侧边缘并稍停。默认的「快速切换」等待阈值为 65 毫秒，关闭后恢复为 220 毫秒。要回来，从 Mac 面向 Windows 的边缘向外推。先松开按键和鼠标键。如有多台 Windows 显示器，使用没有其他屏幕相邻的外边缘。</p>
-<div class="note">不想误触就关闭「贴边切换」，仍可用 <kbd>F12</kbd>。窗口最小化后也能切换。</div></div>
+<h3>沿同一条边返回</h3><p>把指针移到 Windows 对应的外侧边缘并稍停。默认的「快速切换」等待阈值为 24 毫秒，关闭后恢复为 220 毫秒。要回来，从 Mac 面向 Windows 的边缘向外推。先松开按键和鼠标键。如有多台 Windows 显示器，使用没有其他屏幕相邻的外边缘。</p>
+<div class="note">只想用键盘切换时，保留「切换快捷键」，关闭「贴边切换」。窗口最小化后仍可切换。</div></div>
 <figure><img loading="lazy" alt="MacBook 位于 Windows 上方，向右偏移 25%，共享边缘为 75%" src="{{layout2}}"><figcaption>如图摆放时，从 Windows 上侧亮线区域进入，从 Mac 下侧的对应位置返回。</figcaption></figure></div></article>
 <article id="keys"><div class="tag">03 &nbsp; / &nbsp; 按键映射</div><h2>让常用快捷键和鼠标侧键在 Mac 上生效</h2>
 <div class="split"><div><h3>默认键位</h3><p>Ctrl 对应 Command，Win 对应 Control，Alt 对应 Option。在 Mac 内可直接使用 Ctrl+C、Ctrl+V。选择「Win → Command」可保留 Ctrl 对应 Control。回到 Windows 后仍使用本机原键位。</p>
 <h3>添加一条规则</h3><ol><li>点「按键映射 → 新建」。点「按键录入」后按下来源键或组合键，也可从左侧下拉框直接选键。按 Esc 取消录入。</li><li>在右侧选择目标键，按需点亮 Control、Option、Shift 或 Cmd。选择「禁用此键」可以屏蔽来源键。</li><li>检查中间的预览，点「保存规则」。下次切到 Mac 时生效。选中已保存的规则可编辑或删除。</li></ol>
-<div class="note">鼠标中键、侧键、Esc 和系统保留的组合键可从列表选择。<kbd>F12</kbd> 始终用于切换控制，不能作为来源键。</div></div>
+<div class="note">鼠标中键、侧键、Esc 和系统保留的组合键可从列表选择。切换快捷键的优先级更高。改绑或关闭后，<kbd>F12</kbd> 可以正常使用和映射。</div></div>
 <figure><img loading="lazy" alt="按键映射页显示录入按钮和已保存的侧键后退、Alt 加 Tab 切换应用两条规则" src="{{editor2}}"><figcaption>示例按钮只填入键位。检查预览后点「保存规则」或「保存修改」才会生效。</figcaption></figure></div>
 <table aria-label="内置映射示例" style="margin-top:22px"><tr><td>侧键 1 后退</td><td>鼠标侧键 1 → Command + [，用于支持该快捷键的浏览器或文件窗口。</td></tr><tr><td>侧键 2 前进</td><td>鼠标侧键 2 → Command + ]。</td></tr><tr><td>切换应用</td><td>Alt + Tab → Command + Tab。可以直接点示例，避免 Windows 自己截获录入时的组合键。</td></tr></table></article>
 <article id="clip"><div class="tag">04 &nbsp; / &nbsp; 双向纯文本</div><h2>在 Windows 和 Mac 之间复制粘贴</h2>
-<div class="step"><span>1</span><div><h3>两边都开启</h3><p>两端须使用 2.1。配对完成后，在 Windows「设备与屏幕」勾选「同步剪贴板」，用 Mac 触控板点「开启剪贴板同步」。如果系统询问剪贴板访问权限，确认可信后再允许。Windows 显示「剪贴板同步中」时即可使用。</p></div></div>
-<div class="step"><span>2</span><div><h3>先复制新文字，再切换和粘贴</h3><p>在 Windows 复制一段文字，按 F12 到 Mac，用默认映射的 Ctrl+V 粘贴，或使用 Mac 的 Command+V。反过来，在 Mac 复制后返回 Windows，按 Ctrl+V。只传纯文本，每次最多 64 KiB（UTF-8），不传图片、文件或排版。</p></div></div>
-<div class="note"><b>保护剪贴板内容</b><br>每次连接默认关闭。开启前已有的内容不会主动发送。双方开启后，新复制的文字会替换另一台电脑的剪贴板，F12 不会停止同步。复制密码或验证码前，请先在任一端关闭同步。断开后已写入系统剪贴板的文字仍然保留。</div></article>
+<div class="step"><span>1</span><div><h3>两边都开启</h3><p>两端须使用 2.1 或更高版本。配对完成后，在 Windows「设备与屏幕」勾选「同步剪贴板」，用 Mac 触控板点「开启剪贴板同步」。如果系统询问剪贴板访问权限，确认可信后再允许。Windows 显示「剪贴板同步中」时即可使用。</p></div></div>
+<div class="step"><span>2</span><div><h3>先复制新文字，再切换和粘贴</h3><p>在 Windows 复制一段文字，切换到 Mac，用默认映射的 Ctrl+V 粘贴，或使用 Mac 的 Command+V。反过来，在 Mac 复制后返回 Windows，按 Ctrl+V。剪贴板只传纯文本，每次最多 64 KiB（UTF-8），不传图片、文件或排版。</p></div></div>
+<div class="note"><b>保护剪贴板内容</b><br>每次连接默认关闭。开启前已有的内容不会主动发送。双方开启后，新复制的文字会替换另一台电脑的剪贴板，切换控制不会停止同步。复制密码或验证码前，请先在任一端关闭同步。断开后已写入系统剪贴板的文字仍然保留。</div></article>
+<article id="files"><div class="tag">文件互传</div><h2>把文件拖进邻键窗口</h2>
+<p>两端都使用 2.3，配对后把 1–16 个普通文件拖到发送端窗口，每批合计最多 16 GiB。使用接收设备自己的键鼠点「查看请求」，核对名称和大小后再接收。每批保存到「下载 / LinkDesk」中的独立文件夹。可取消，不自动打开文件。</p>
+<p>从 Windows 资源管理器经共享边缘拖到 Mac 的桌面复制属于试用功能。松开后请先返回 Windows，再用 Mac 触控板确认。授权仅在本次连接中有效，后续跨屏拖入可直接保存到桌面，同名文件自动编号。若想逐批确认，使用窗口拖放。断开连接会重置授权。</p></article>
+<article id="update"><div class="tag">2.3 &nbsp; / &nbsp; 软件更新</div><h2>确认后再安装，保留旧版备份</h2>
+<p>此 2.3 本地包请手动更换两端程序。 Windows 和 Mac 各自在启动时及运行期间每 24 小时检查一次 GitHub 正式版。点击窗口上方「检查更新」也能手动检查。自动检查失败会在约一小时后重试，不影响原有连接。</p>
+<p>有新版时，先断开共享，点击「发现新版」查看说明。确认后才下载到本机并校验文件大小和 SHA-256。通过后，邻键会在原位置安装、重启，并将上一个版本保留在同目录的 <code>LinkDesk-backup-…</code> 文件夹。若要回退，请退出程序后从该文件夹恢复旧版。应用所在目录需要可写，Mac 更新后可能需要重新授予辅助功能权限。</p>
+<p>检查时会访问 GitHub 的公开发布接口，服务方会收到网络请求和客户端版本，不会收到设备列表、配对数字、按键或剪贴板内容。校验值来自同一仓库，不能独立证明发布者身份。</p></article>
 <article id="help"><div class="tag">05 &nbsp; / &nbsp; 日常使用</div><h2>常见问题与文件校验</h2>
 <details open><summary>为什么设备列表里没有我的 Mac？</summary><p>局域网模式下，确认 Mac 打开了邻键且两台电脑在同一可信局域网。Tailscale 模式下，请检查两端是否在线。Windows 使用标准安装位置的 Tailscale 命令行工具读取设备列表，未列出时仍可填入 100.x IPv4 地址。「自动发现」默认开启，空闲时约每 6 秒刷新一次。查找受限时手动输入 Mac 窗口里的私有或链路本地 IPv4 地址。检查访客网络隔离、VPN 和防火墙。查找用 UDP 48571，连接用 TCP 48571，无需路由器端口转发。</p></details>
 <details><summary>列表里显示「待授权」「使用中」或「旧版」怎么办？</summary><p>「待授权」需要在 Mac 辅助功能设置中允许当前这份应用。升级后可能需要撤销旧授权、重新添加并打开应用。「使用中」需要先结束另一台电脑的连接。「旧版」仅支持左右居中排列，请升级 Mac 端后再使用上下和错位布局。若同一台 Mac 有多个网络地址，选择与 Windows 互通的那个地址。</p></details>
 <details><summary>已连接却不能操作，或输入法、滚轮方向不对</summary><p>确认右上角显示「控制 Mac」，先在普通文本编辑器里试用。Mac 使用自身的输入法和主显示器，键盘按物理键位转发。回到 Windows 可切换「反向滚动」。默认各用自己的剪贴板，跨设备粘贴需要在双方开启同步。暂不支持用 Mac 内置键鼠反向控制 Windows。登录界面、提权程序和特殊媒体键可能受系统限制。</p></details>
 <details><summary>规则如何匹配和保存？</summary><p>组合键精确匹配优先，其次是单键规则，最后使用基础映射。相同来源组合只能保存一次，最多 256 条。布局、选项和已保存规则保存在 Windows 当前用户的 <code>%APPDATA%\LinkDesk\settings-v2.json</code> 中。点「恢复默认键位」并确认后会清空自定义规则，保留屏幕布局。</p></details>
-<details><summary>怎样停止共享？程序保存哪些信息？</summary><p>按 F12 回到 Windows 后点「断开连接」，也可以用 Mac 触控板断开或退出接收端。断网、锁屏或休眠后需重新配对。局域网发现在本地交换名称、地址和状态。Windows 读取本机 Tailscale 的在线设备信息，不保存设备列表。每次通过 TLS 1.3 建立连接，并依赖你核对数字。仅在控制 Mac 时转发普通输入。邻键不保存输入历史或剪贴板记录。双方开启同步时，文字经配对后的 TLS 通道传输。没有文件共享功能。停用时可撤销 Mac 辅助功能权限。</p></details>
-<details><summary>测试范围与 SHA-256 校验值</summary><p>已在 Windows 上检查隐藏窗口、本机 UDP 发现、Tailscale 在线 Mac 列表与本机地址绑定、TLS 回环配对、模拟剪贴板双向传输、网络积压、映射和跨边逻辑。配图来自模拟设备状态。Mac 双架构代码页、资源和执行权限已校验。Mac 真实授权、系统剪贴板、输入投递和两机间的网络连接仍需在实际设备上确认。</p><p>Windows 可在发布目录中运行 <code>Get-FileHash .\LinkDesk.exe</code>。Mac 可在终端输入 <code>shasum -a 256 </code>，再输入空格，将原始 ZIP 拖入并回车。请通过可信渠道核对完整哈希值。源码包内的 <code>BUILD.md</code> 包含构建与验收步骤。</p><pre class="hashes">{{hashes}}</pre></details>
+<details><summary>怎样停止共享？程序保存哪些信息？</summary><p>按 Ctrl+Alt+Shift+F12 紧急断开，或回到 Windows 后点「断开连接」，也可以用 Mac 触控板断开或退出接收端。断网、锁屏或休眠后需重新配对。局域网发现在本地交换名称、地址和状态。Windows 读取本机 Tailscale 的在线设备信息，不保存设备列表。每次通过 TLS 1.3 建立连接，并依赖你核对数字。仅在控制 Mac 时转发普通输入。邻键不保存输入历史或剪贴板记录。双方开启同步时，文字经配对后的 TLS 通道传输。文件传输按接收端确认的方式保存。停用时可撤销 Mac 辅助功能权限。</p></details>
+<details><summary>测试范围与 SHA-256 校验值</summary><p>已在 Windows 上检查隐藏窗口、本机 UDP 发现、Tailscale 在线 Mac 列表与本机地址绑定、TLS 回环配对、模拟剪贴板双向传输、网络积压、映射和跨边逻辑。也检查了切换键录入、合成摇动轨迹、隐藏指针图层和本地模拟更新。配图来自模拟设备状态。Mac 双架构代码页、资源和执行权限已校验。Mac 真实授权、系统剪贴板、输入投递、两机间的网络连接和实际升级仍需在实际设备上确认。</p><p>Windows 可在发布目录中运行 <code>Get-FileHash .\LinkDesk.exe</code>。Mac 可在终端输入 <code>shasum -a 256 </code>，再输入空格，将原始 ZIP 拖入并回车。请通过可信渠道核对完整哈希值。源码包内的 <code>BUILD.md</code> 包含构建与验收步骤。</p><pre class="hashes">{{hashes}}</pre></details>
 <details><summary>第三方许可</summary><pre>{{licenses}}</pre></details></article>
-<footer>LinkDesk 2.1 &nbsp; · &nbsp; 离线指南 &nbsp; · &nbsp; <a href="#top">返回顶部</a></footer>
+<footer>LinkDesk 2.3 &nbsp; · &nbsp; 离线指南 &nbsp; · &nbsp; <a href="#top">返回顶部</a></footer>
 </main></body></html>

@@ -10,12 +10,11 @@ var (
 	recordKeys map[int32]uint8
 	draft      = link.Rule{From: link.MouseSource + 3, To: 33, With: link.Command}
 	editing    = -1
-	editorHint = "选择两侧的按键和修饰键，再保存。F12 始终用于切换设备。"
+	editorHint = "选择两侧的按键和修饰键，再保存。切换快捷键优先于普通映射。"
 )
 
 func stopRecording(msg string) {
-	recording = false
-	recordKeys = nil
+	cancelRecording()
 	editorHint = msg
 	update()
 }
@@ -32,10 +31,6 @@ func captureShortcut(msg message) bool {
 	down := msg.ID == 0x100 || msg.ID == 0x104
 	if msg.WParam == 0x1b {
 		stopRecording("录入已取消。Esc 可在下拉菜单中选择。")
-		return true
-	}
-	if msg.WParam == 0x7b {
-		stopRecording("F12 专用于切换控制，请选择其他键。")
 		return true
 	}
 	sc := int32(msg.LParam >> 16 & 0x1ff)
@@ -57,6 +52,14 @@ func captureShortcut(msg message) bool {
 	var mods uint8
 	for _, mod := range recordKeys {
 		mods |= mod
+	}
+	if link.Reserved(sc, mods) {
+		stopRecording("该组合已保留给紧急断开或系统截屏，不能映射。")
+		return true
+	}
+	if options.Hot.matches(sc, mods) {
+		stopRecording("该键已用于切换，请先修改或关闭下方「切换快捷键」。")
+		return true
 	}
 	for _, choice := range link.SourceKeys {
 		if choice.ID == sc {
@@ -140,6 +143,7 @@ func editorClick(id int) {
 		}
 		ui("SetFocus", buttons[idRecord])
 		recording = true
+		learning.Store(true)
 		recordKeys = make(map[int32]uint8)
 		editorHint = "请按下来源单键或快捷键。Esc 取消，系统快捷键和鼠标键可用列表选择。"
 	case id >= idSrcCtrl && id < idSrcCtrl+4:
@@ -180,6 +184,16 @@ func editorClick(id int) {
 		setDraft(r, idx)
 		editorHint = "已填入示例，请检查两侧键位后点击保存。"
 	case id == idSave:
+		if link.Reserved(draft.From, draft.Mods) {
+			editorHint = "该组合已保留给紧急断开或系统截屏，不能映射。"
+			update()
+			return
+		}
+		if options.Hot.matches(draft.From, draft.Mods) {
+			editorHint = "该键已用于切换，请先修改或关闭下方「切换快捷键」。"
+			update()
+			return
+		}
 		if !draft.Valid() {
 			editorHint = "请检查修饰键。单独映射 Ctrl、Alt、Win、Shift 时，请取消左侧附加键。"
 			update()

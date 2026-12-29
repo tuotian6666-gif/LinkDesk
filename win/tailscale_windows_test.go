@@ -24,7 +24,7 @@ func TestTailStatusFiltering(t *testing.T) {
 }
 func TestQuickSwitchTiming(t *testing.T) {
 	c := capture{settings: defaults()}
-	if !c.Quick || c.edgeDelay() != 65*time.Millisecond {
+	if !c.Quick || c.edgeDelay() != 24*time.Millisecond {
 		t.Fatal("quick mode")
 	}
 	c.Quick = false

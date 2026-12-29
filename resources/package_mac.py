@@ -18,10 +18,12 @@ data=dict(
     CFBundleName='LinkDesk',CFBundleExecutable='LinkDesk',
     CFBundleIdentifier=identifier,CFBundleIconFile='linkdesk.icns',
     CFBundleInfoDictionaryVersion='6.0',CFBundlePackageType='APPL',
-    CFBundleShortVersionString='2.1.0',CFBundleVersion='3',
+    CFBundleShortVersionString='2.3.0',CFBundleVersion='5',
     LSMinimumSystemVersion='12.0',NSHighResolutionCapable=True,
     NSPrincipalClass='NSApplication',
     NSLocalNetworkUsageDescription='让局域网中的 Windows 电脑查找并连接这台 Mac。',
+    NSDesktopFolderUsageDescription='在你确认后，将跨屏拖入的文件副本保存到桌面。',
+    NSDownloadsFolderUsageDescription='在你确认后，将收到的文件保存到下载文件夹里的 LinkDesk 目录。',
     NSAccessibilityUsageDescription='在你核对数字并确认配对后，将来自 Windows 的键鼠操作送到这台 Mac。')
 (contents/'Info.plist').write_bytes(plistlib.dumps(data))
 shutil.copyfile(src/'resources'/'linkdesk.icns',res/'linkdesk.icns')

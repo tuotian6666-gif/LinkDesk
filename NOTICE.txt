@@ -1,4 +1,4 @@
-LinkDesk 2.1 | Third-party licenses
+LinkDesk 2.3 | Third-party licenses
 
 Go runtime and standard library
 Copyright 2009 The Go Authors.

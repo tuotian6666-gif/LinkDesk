@@ -185,15 +185,12 @@ func TestFourEdgesAndOffsets(t *testing.T) {
 }
 func TestKeyCatalogAndShortcuts(t *testing.T) {
 	for sc := range scanCodes {
-		if sc == 0x58 {
-			continue
-		}
 		if sources[sc] == "" || targets[scanCodes[sc]] == "" {
 			t.Fatal("missing physical key", sc)
 		}
 	}
-	if _, ok := sources[0x58]; ok {
-		t.Fatal("F12 must remain reserved")
+	if sources[0x58] != "F12" {
+		t.Fatal("F12 must be usable when not bound to switching")
 	}
 	if sources[0x2e] != "C" || targets[33] != "[" || targets[30] != "]" {
 		t.Fatal("incorrect key captions")
@@ -228,7 +225,7 @@ func TestKeyCatalogAndShortcuts(t *testing.T) {
 	feed(0x1d, 515, -515, -0x1d)
 	expect(Frame{Key, 55, 1}, Frame{Key, 33, 1}, Frame{Key, 33, 0}, Frame{Key, 55, 0})
 	feed(0x58, -0x58, 0xffff, -0xffff)
-	expect()
+	expect(Frame{Key, 111, 1}, Frame{Key, 111, 0})
 }
 func TestRemapReleaseOrder(t *testing.T) {
 	rules := []Rule{{0x2e, Control, 21, Command | Shift}}
@@ -241,7 +238,7 @@ func TestRemapReleaseOrder(t *testing.T) {
 	if !slices.Equal(want, got) {
 		t.Fatal(got)
 	}
-	for _, r := range []Rule{{0x58, 0, 0, 0}, {0x2e, 0, Disabled, Command}, {0x3b, 0, 55, Command}, {0x2e, 0, 199, 0}, {0x1d, Control, 59, 0}} {
+	for _, r := range []Rule{{0xffff, 0, 0, 0}, {0x2e, 0, Disabled, Command}, {0x3b, 0, 55, Command}, {0x2e, 0, 199, 0}, {0x1d, Control, 59, 0}} {
 		if r.Valid() {
 			t.Fatal("invalid mapping accepted", r)
 		}

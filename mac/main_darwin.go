@@ -25,6 +25,9 @@ func msg(o id, s string, args ...any) id { return o.Send(objc.RegisterName(s), a
 func str(s string) id                    { return msg(cls("NSString"), "stringWithUTF8String:", s) }
 func text(o id, s string)                { msg(o, "setStringValue:", str(s)) }
 func label(x, y, w, h, size float64, bold bool, s string) id {
+	return labelIn(view, x, y, w, h, size, bold, s)
+}
+func labelIn(parent id, x, y, w, h, size float64, bold bool, s string) id {
 	l := msg(cls("NSTextField"), "labelWithString:", str(s))
 	msg(l, "setFrame:", rect{x, y, w, h})
 	name := "systemFontOfSize:"
@@ -34,13 +37,16 @@ func label(x, y, w, h, size float64, bold bool, s string) id {
 	msg(l, "setFont:", msg(cls("NSFont"), name, size))
 	msg(l, "setAlignment:", int64(1))
 	msg(l, "setLineBreakMode:", int64(4))
-	msg(view, "addSubview:", l)
+	msg(parent, "addSubview:", l)
 	return l
 }
 func button(x, y, w float64, title, action string) id {
+	return buttonIn(view, x, y, w, title, action)
+}
+func buttonIn(parent id, x, y, w float64, title, action string) id {
 	b := msg(cls("NSButton"), "buttonWithTitle:target:action:", str(title), delegate, objc.RegisterName(action))
 	msg(b, "setFrame:", rect{x, y, w, 36})
-	msg(view, "addSubview:", b)
+	msg(parent, "addSubview:", b)
 	return b
 }
 
@@ -61,6 +67,25 @@ func initUI() {
 	app = msg(cls("NSApplication"), "sharedApplication")
 	msg(app, "setActivationPolicy:", int64(0))
 	class, err := objc.RegisterClass("LinkDeskController", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
+		{Cmd: objc.RegisterName("settings:"), Fn: func(id, objc.SEL, id) { showSettings() }},
+		{Cmd: objc.RegisterName("editSettings:"), Fn: func(_ id, _ objc.SEL, sender id) { editSettings(sender) }},
+		{Cmd: objc.RegisterName("draggingEntered:"), Fn: dragOperation},
+		{Cmd: objc.RegisterName("draggingUpdated:"), Fn: dragOperation},
+		{Cmd: objc.RegisterName("prepareForDragOperation:"), Fn: func(o id, s objc.SEL, info id) bool { return dragOperation(o, s, info) != 0 }},
+		{Cmd: objc.RegisterName("performDragOperation:"), Fn: performDrop},
+		{Cmd: objc.RegisterName("fileAction:"), Fn: func(id, objc.SEL, id) { fileAction() }},
+		{Cmd: objc.RegisterName("checkUpdates:"), Fn: func(id, objc.SEL, id) {
+			if !busy.Load() {
+				updates.Check(root, true)
+			}
+		}},
+		{Cmd: objc.RegisterName("windowShouldClose:"), Fn: func(id, objc.SEL, id) bool { return !updates.Installing() }},
+		{Cmd: objc.RegisterName("applicationShouldTerminate:"), Fn: func(id, objc.SEL, id) uint64 {
+			if updates.Installing() {
+				return 0
+			}
+			return 1
+		}},
 		{Cmd: objc.RegisterName("tick:"), Fn: func(id, objc.SEL, id) { tick() }},
 		{Cmd: objc.RegisterName("grant:"), Fn: func(id, objc.SEL, id) {
 			if !trusted() && requestAccess != nil {
@@ -78,7 +103,7 @@ func initUI() {
 			}
 		}},
 		{Cmd: objc.RegisterName("toggleClipboard:"), Fn: func(id, objc.SEL, id) {
-			if sharedBoard != nil {
+			if sharedBoard != nil && localConsent() {
 				sharedBoard.Toggle()
 				pollBoard()
 			}
@@ -107,11 +132,13 @@ func initUI() {
 	msg(item, "setSubmenu:", sub)
 	msg(app, "setMainMenu:", menu)
 	window = msg(msg(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", rect{0, 0, 494, 408}, uint64(7), uint64(2), false)
-	msg(window, "setTitle:", str("邻键  ·  LinkDesk 2.1"))
+	msg(window, "setTitle:", str("邻键  ·  LinkDesk 2.3"))
 	msg(window, "setReleasedWhenClosed:", false)
 	msg(window, "setDelegate:", delegate)
 	msg(window, "center")
 	view = msg(window, "contentView")
+	initPreferences()
+	updateButton = button(362, 350, 116, "检查更新", "checkUpdates:")
 	icon := msg(msg(cls("NSImageView"), "alloc"), "initWithFrame:", rect{213, 326, 68, 68})
 	msg(icon, "setImage:", msg(app, "applicationIconImage"))
 	msg(icon, "setImageScaling:", int64(3))
@@ -122,6 +149,7 @@ func initUI() {
 	msg(number, "setFont:", msg(cls("NSFont"), "monospacedDigitSystemFontOfSize:weight:", float64(38), float64(0.35)))
 	msg(number, "setTextColor:", msg(cls("NSColor"), "controlAccentColor"))
 	addresses = label(10, 141, 474, 27, 15, true, "")
+	initDrops()
 	approve = button(242, 87, 192, "数字一致，允许控制", "confirm:")
 	cancelButton = button(60, 87, 168, "拒绝", "endSession:")
 	access = button(124, 87, 246, "打开辅助功能设置", "grant:")
@@ -141,6 +169,8 @@ func initUI() {
 	msg(app, "activateIgnoringOtherApps:", true)
 }
 func disconnect() {
+	bindPreferences(nil)
+	bindFiles(nil)
 	sharedBoard = nil
 	msg(clipButton, "setHidden:", true)
 	if closeConn != nil {
@@ -179,10 +209,17 @@ func tick() {
 		(<-changes)()
 	}
 	pollBoard()
+	pollFiles()
+	pollPreferences()
+	if paired && showingRemote != receiving.Load() {
+		connected(receiving.Load())
+	}
 	if time.Since(lastCheck) < time.Second {
 		return
 	}
 	lastCheck = time.Now()
+	updates.Tick(root)
+	refreshUpdates()
 	allowed.Store(trusted())
 	if !allowed.Load() {
 		disconnect()
@@ -230,9 +267,12 @@ func ask(ctx context.Context, code string, stop context.CancelFunc, ip string) b
 	}
 }
 func connected(active bool) {
+	showingRemote = active
+	msg(clipButton, "setEnabled:", !active)
+	msg(fileButton, "setEnabled:", !active || fileView.Phase != link.FileIncoming)
 	answer = nil
 	text(status, "已连接  ·  "+peer)
-	text(privacy, "按 Windows 键盘上的 F12 切换控制")
+	text(privacy, "按 Windows 端设置的快捷键或从相邻边缘切换")
 	msg(approve, "setHidden:", true)
 	msg(cancelButton, "setTitle:", str("断开连接"))
 	if sharedBoard != nil {
@@ -243,6 +283,7 @@ func connected(active bool) {
 		msg(cancelButton, "setFrame:", rect{159, 87, 176, 36})
 	}
 	if active {
+		text(privacy, "接收文件或授权剪贴板前，请先将共享键鼠切回 Windows")
 		text(detail, "正在接收来自 Windows 的键盘和鼠标输入")
 		text(number, "Mac")
 	} else {
@@ -258,6 +299,8 @@ func serve(raw net.Conn, cfg *tls.Config) {
 	defer unblock()
 	defer func() {
 		changes <- func() {
+			bindPreferences(nil)
+			bindFiles(nil)
 			sharedBoard = nil
 			boardTitle = ""
 			if sessionActivity != 0 {
@@ -277,22 +320,51 @@ func serve(raw net.Conn, cfg *tls.Config) {
 	if err != nil || !allowed.Load() || ctx.Err() != nil {
 		return
 	}
+	protocol := c.ConnectionState().NegotiatedProtocol
+	var files *link.Files
+	if link.SupportsFiles(protocol) {
+		files = link.NewFiles(ctx, true, downloadFolder())
+		files.Desktop = desktopFolder()
+		go files.Run(c, stop)
+		defer func() {
+			stop()
+			select {
+			case <-files.Closed():
+			case <-time.After(time.Second):
+			}
+		}()
+	}
 	var board *link.Clipboard
-	if c.ConnectionState().NegotiatedProtocol == link.Protocol {
+	if link.SupportsClipboard(protocol) {
 		board = link.NewClipboard(ctx, true)
 		go board.Run(c, stop)
+	}
+	prefs := link.NewPreferenceSync(ctx, protocol, true)
+	if prefs != nil {
+		go prefs.Run(c, stop)
 	}
 	changes <- func() {
 		if ctx.Err() != nil {
 			return
 		}
 		sharedBoard = board
+		bindFiles(files)
+		paired = true
+		bindPreferences(prefs)
+		if files == nil {
+			text(privacy, "对方版本不支持文件互传，请将两端升级至 2.3")
+		}
 		// NSActivityUserInitiatedAllowingIdleSystemSleep. End it on disconnect.
 		pi := msg(cls("NSProcessInfo"), "processInfo")
 		sessionActivity = msg(msg(pi, "beginActivityWithOptions:reason:", uint64(0x00efffff), str("邻键已配对，保持键鼠响应")), "retain")
-		connected(false)
+		connected(receiving.Load())
 	}
-	q := &quartz{src: sourceCreate(-1), notify: func(active bool) { changes <- func() { connected(active) } }}
+	q := &quartz{src: sourceCreate(-1), notify: func(active bool) {
+		if active {
+			controlEpoch.Add(1)
+		}
+		receiving.Store(active)
+	}}
 	if q.src != 0 {
 		defer release(q.src)
 	}
@@ -302,7 +374,7 @@ func serve(raw net.Conn, cfg *tls.Config) {
 	if trial := mouseEvent(q.src, 5, point{}, 0); trial != 0 {
 		release(trial)
 	}
-	link.ReceiveSession(c, q, board)
+	link.ReceiveDesktop(c, q, board, files, prefs)
 }
 func listen() {
 	defer close(disconnected)
@@ -312,6 +384,12 @@ func listen() {
 		return
 	}
 	l, err := net.Listen("tcp4", fmt.Sprintf(":%d", link.Port))
+	if err != nil && len(os.Args) == 2 && os.Args[1] == "--after-update" {
+		for i := 0; i < 30 && err != nil && root.Err() == nil; i++ {
+			time.Sleep(100 * time.Millisecond)
+			l, err = net.Listen("tcp4", fmt.Sprintf(":%d", link.Port))
+		}
+	}
 	if err != nil {
 		changes <- func() { netError = "端口 48571 已占用，请检查邻键是否已经打开" }
 		return

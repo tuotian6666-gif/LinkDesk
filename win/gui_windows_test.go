@@ -46,6 +46,14 @@ func TestWindow(t *testing.T) {
 		t.Fatal("device box has no caption")
 	}
 	snapshot(t, dir, "window2")
+	checkSwitchControls(t)
+	if options.Shake || caption(idUpdate) != "检查更新" || caption(idShake) != "摇动放大鼠标" {
+		t.Fatal("new control defaults")
+	}
+	send(buttons[idShake], 0xf5, 0, 0)
+	if pref, e := readConfig(configFile); e != nil || !pref.Shake || !options.Shake {
+		t.Fatal("shake setting was not saved")
+	}
 	ts := link.Device{IP: "100.66.20.7", Name: "MacBook-Air", Status: link.TailOnline}
 	applyDevices(append(found, ts))
 	send(deviceBox, 0x14e, 3, 0)
@@ -54,6 +62,11 @@ func TestWindow(t *testing.T) {
 		t.Fatal("tailnet picker")
 	}
 	snapshot(t, dir, "tailscale2")
+	send(buttons[idHotReset], 0xf5, 0, 0)
+	send(buttons[idShake], 0xf5, 0, 0)
+	if pref, e := readConfig(configFile); e != nil || pref.Shake || options.Shake {
+		t.Fatal("shake setting was not disabled")
+	}
 	send(buttons[idQuick], 0xf5, 0, 0)
 	if options.Quick {
 		t.Fatal("quick mode toggle")
@@ -153,9 +166,17 @@ func TestWindow(t *testing.T) {
 	code = "1234  5678"
 	hint = "两边的 8 位数字完全一致时，才在两台电脑上确认。"
 	update()
+	if ui("IsWindowEnabled", buttons[idUpdate]) != 0 || updates.Reserve() {
+		t.Fatal("update during pairing")
+	}
 	snapshot(t, dir, "pair2")
 	stage = online
 	sharedBoard = link.NewClipboard(t.Context(), false)
+	bindFiles(link.NewFiles(t.Context(), false, t.TempDir()))
+	defer bindFiles(nil)
+	bindPreferences(link.NewPreferenceSync(t.Context(), link.Protocol, false))
+	defer bindPreferences(nil)
+	checkPairedPreferences(t)
 	update()
 	send(buttons[idClipboard], 0xf5, 0, 0)
 	if caption(idClipboard) != "等待 Mac 开启" {
@@ -168,9 +189,40 @@ func TestWindow(t *testing.T) {
 	tailSession = true
 	rttMS = 8
 	remote = true
-	hint = "正在控制 Mac。按 F12 可立即返回 Windows。"
+	hint = returnHint()
 	update()
+	if ui("IsWindowEnabled", buttons[idShake]) != 0 || ui("IsWindowEnabled", buttons[idUpdate]) != 0 || updates.Reserve() {
+		t.Fatal("controls were enabled on Mac")
+	}
 	snapshot(t, dir, "connected2")
+}
+func checkPairedPreferences(t *testing.T) {
+	t.Helper()
+	initial := options.shared()
+	u := link.PreferenceUpdate{Revision: revision, Preferences: initial}
+	u.Side, u.Offset, u.Quick, u.Shake = link.Left, -35, false, true
+	u.Hot = link.Shortcut{Enabled: true, Scan: 0x43, Mods: link.Control}
+	u.Reverse, u.Auto, u.Swap = true, false, false
+	remote = true
+	activeHot = options.Hot
+	applyPreferences(u)
+	stored, err := readConfig(configFile)
+	if err != nil || stored.shared() != u.Preferences || published.Load().shared() != u.Preferences || len(stored.Rules) != 1 || !strings.Contains(overlayHint(), "F12") {
+		t.Fatal("paired settings, persistence or active return", err)
+	}
+	if on, _ := sharedBoard.State(); on || transfers.DesktopAllowed() {
+		t.Fatal("remote consent")
+	}
+	remote = false
+	u.Edge = false
+	applyPreferences(u)
+	if !options.Edge {
+		t.Fatal("stale edit replaced new settings")
+	}
+	applyPreferences(link.PreferenceUpdate{Revision: revision, Preferences: initial})
+	if options.shared() != initial {
+		t.Fatal("snapshot not restored")
+	}
 }
 func checkRecording(t *testing.T) {
 	t.Helper()
@@ -191,7 +243,11 @@ func checkRecording(t *testing.T) {
 		if captureShortcut(message{Window: edit, ID: 0x100, LParam: 0x20 << 16}) {
 			t.Fatal("captured input from a different control")
 		}
-		key(0x100, 0, vk)
+		sc := uintptr(1)
+		if vk == 0x7b {
+			sc = 0x58
+		}
+		key(0x100, sc, vk)
 		if recording || draft != before {
 			t.Fatal("reserved shortcut changed the draft")
 		}
@@ -251,7 +307,10 @@ func snapshot(t *testing.T, dir, name string) {
 		}
 		draw("RestoreDC", dc, saved)
 	}
-	controls := []uintptr{edit, deviceBox}
+	controls := []uintptr{edit}
+	if stage != online {
+		controls = append(controls, deviceBox)
+	}
 	if page == mappingPage {
 		controls = []uintptr{sourceBox, targetBox, ruleList}
 	}

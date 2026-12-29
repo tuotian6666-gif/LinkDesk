@@ -41,7 +41,7 @@ func init() {
 		0x30:  "B N M , . / 右Shift 数字键盘* 左Alt 空格 CapsLock F1 F2 F3 F4 F5",
 		0x40:  "F6 F7 F8 F9 F10 NumLock",
 		0x47:  "数字键盘7 数字键盘8 数字键盘9 数字键盘- 数字键盘4 数字键盘5 数字键盘6 数字键盘+ 数字键盘1 数字键盘2 数字键盘3 数字键盘0 数字键盘.",
-		0x56:  "ISO键 F11",
+		0x56:  "ISO键 F11 F12",
 		0x11c: "数字键盘Enter 右Ctrl",
 		0x135: "数字键盘/",
 		0x138: "右Alt",
@@ -108,10 +108,16 @@ func modTarget(k int32) uint8 {
 	return 0
 }
 func (r Rule) Valid() bool {
-	return sources[r.From] != "" && targets[r.To] != "" && r.Mods < 16 && r.With < 16 &&
+	return !Reserved(r.From, r.Mods) && sources[r.From] != "" && targets[r.To] != "" && r.Mods < 16 && r.With < 16 &&
 		(r.Mods == 0 || SourceModifier(r.From) == 0) && r.With&modTarget(r.To) == 0 && (r.To != Disabled || r.With == 0)
 }
 func (r Rule) SameSource(other Rule) bool { return r.From == other.From && r.Mods == other.Mods }
+func SourceName(sc int32, mods uint8) string {
+	if sources[sc] == "" {
+		return ""
+	}
+	return chord(mods, sources[sc], false)
+}
 func chord(mods uint8, s string, mac bool) string {
 	names := []string{"Ctrl", "Alt", "Shift", "Win"}
 	if mac {

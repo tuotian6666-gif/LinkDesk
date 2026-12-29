@@ -7,7 +7,7 @@ import (
 	"unsafe"
 )
 
-const width, height = 640, 666
+const width, height = 640, 710
 const (
 	idDevices = 100 + iota
 	idMapping
@@ -22,6 +22,12 @@ const (
 	idReverse
 	idQuick
 	idClipboard
+	idShake
+	idUpdate
+	idHot
+	idHotRecord
+	idHotReset
+	idFileAction
 	idMain
 	idCancel
 	idSwap
@@ -76,6 +82,21 @@ func flag(x bool) uintptr {
 }
 func caption(id int) string {
 	switch id {
+	case idFileAction:
+		return fileView.Action()
+	case idHot:
+		return "切换快捷键"
+	case idHotRecord:
+		if hotRecording {
+			return "请按下新快捷键…"
+		}
+		return options.Hot.name() + "    ·    重新录入"
+	case idHotReset:
+		return "恢复 F12"
+	case idShake:
+		return "摇动放大鼠标"
+	case idUpdate:
+		return updates.Caption()
 	case idFind:
 		if scanning {
 			return "查找中"
@@ -107,7 +128,7 @@ func caption(id int) string {
 }
 func button(id, x, y, w, h int) {
 	style := uintptr(0x5001000B)
-	if id == idRecord {
+	if id == idRecord || id == idHotRecord {
 		style |= 0x4000
 	}
 	buttons[id] = ui("CreateWindowExW", 0, uintptr(unsafe.Pointer(str("BUTTON"))), uintptr(unsafe.Pointer(str(caption(id)))), style, xy(x), xy(y), xy(w), xy(h), mainWindow, uintptr(id), instance, 0)
@@ -138,7 +159,13 @@ func showControl(w uintptr, visible, enabled bool) {
 	ui("ShowWindow", w, show)
 }
 func visibleButton(id int) bool {
-	if id == idDevices || id == idMapping {
+	if id == idFileAction {
+		return page == devicesPage && stage == online && transfers != nil && fileView.Action() != ""
+	}
+	if id == idFind && stage == online {
+		return false
+	}
+	if id == idDevices || id == idMapping || id == idUpdate || id >= idHot && id <= idHotReset {
 		return true
 	}
 	if id == idCancel {
@@ -153,14 +180,20 @@ func update() {
 	if mainWindow == 0 {
 		return
 	}
-	if recording && (page != mappingPage || !canEdit()) {
-		recording = false
-		recordKeys = nil
+	if remote || !options.Shake {
+		hideLocator()
+	}
+	if recording && (page != mappingPage || !canEdit()) || hotRecording && !canEdit() {
+		cancelRecording()
 		editorHint = "按键录入已取消。"
 	}
 	for id, w := range buttons {
 		enabled := canEdit()
 		switch id {
+		case idHotRecord:
+			enabled = enabled && options.Hot.Enabled
+		case idUpdate:
+			enabled = stage == idle && !updates.Busy()
 		case idDevices, idDone:
 			enabled = true
 		case idClipboard:
@@ -168,7 +201,7 @@ func update() {
 		case idFind:
 			enabled = stage == idle && !scanning
 		case idMain:
-			enabled = stage != stopping
+			enabled = stage != stopping && !updating
 		case idCancel:
 			enabled = stage == checking
 		case idAbove, idBelow:
@@ -179,7 +212,7 @@ func update() {
 		showControl(w, visibleButton(id), enabled)
 		ui("SetWindowTextW", w, uintptr(unsafe.Pointer(str(caption(id)))))
 	}
-	showControl(deviceBox, page == devicesPage, stage == idle)
+	showControl(deviceBox, page == devicesPage && stage != online, stage == idle)
 	showControl(edit, page == devicesPage, true)
 	send(edit, 0xcf, flag(stage != idle), 0)
 	for _, w := range []uintptr{sourceBox, targetBox, ruleList} {
@@ -189,16 +222,25 @@ func update() {
 	if stage == checking {
 		x = 158
 	}
-	ui("MoveWindow", buttons[idMain], xy(x), xy(606), xy(612-x), xy(44), 1)
+	ui("MoveWindow", buttons[idMain], xy(x), xy(650), xy(612-x), xy(44), 1)
 	ui("RedrawWindow", mainWindow, 0, 0, 0x81)
 }
 func click(id int) {
-	if recording && id != idRecord {
-		recording = false
-		recordKeys = nil
+	if recording && id != idRecord || hotRecording && id != idHotRecord {
+		cancelRecording()
 		editorHint = "按键录入已取消。"
 	}
 	switch id {
+	case idFileAction:
+		if stage == online && !remote {
+			fileAction()
+		}
+		return
+	case idUpdate:
+		if stage == idle && !updating {
+			updates.Check(scanContext, true)
+		}
+		return
 	case idFind:
 		hint = initialHint
 		find()
@@ -218,6 +260,21 @@ func click(id int) {
 		return
 	}
 	switch id {
+	case idHot:
+		options.Hot.Enabled = !options.Hot.Enabled
+	case idHotReset:
+		options.Hot = defaultSwitch()
+	case idHotRecord:
+		if hotRecording {
+			cancelRecording()
+		} else if options.Hot.Enabled {
+			ui("SetFocus", buttons[idHotRecord])
+			hotRecording = true
+			recordKeys = make(map[int32]uint8)
+			learning.Store(true)
+		}
+		update()
+		return
 	case idMapping:
 		page = mappingPage
 		update()
@@ -241,6 +298,9 @@ func click(id int) {
 		return
 	case idQuick:
 		options.Quick = !options.Quick
+	case idShake:
+		options.Shake = !options.Shake
+		configureLocator()
 	case idReverse:
 		options.Reverse = !options.Reverse
 	case idAuto:
@@ -261,7 +321,32 @@ func windowProc(w, msg, a, b uintptr) uintptr {
 		return 0
 	}
 	switch msg {
+	case 0x233:
+		if w == mainWindow {
+			dropFiles(a)
+			return 0
+		}
 	case 0x113:
+		if w == mainWindow && a == 50 {
+			pollPreferences()
+			return 0
+		}
+		if w == mainWindow && a == 49 {
+			tickEdge()
+			return 0
+		}
+		if w == mainWindow && a == 48 {
+			pollFiles()
+			return 0
+		}
+		if w == mainWindow && a == 46 {
+			updates.Tick(scanContext)
+			return 0
+		}
+		if w == mainWindow && a == 47 {
+			tickLocator()
+			return 0
+		}
 		if w == mainWindow && a == 45 {
 			pollBoard()
 			return 0
@@ -295,6 +380,9 @@ func windowProc(w, msg, a, b uintptr) uintptr {
 	case 0x111:
 		id, n := int(a&65535), a>>16
 		switch {
+		case id == idHotRecord && n == 7 && hotRecording:
+			cancelRecording()
+			update()
 		case id == idRecord && n == 7 && recording:
 			stopRecording("按键录入已取消。")
 		case id == 99 && n == 0x300:
@@ -325,17 +413,25 @@ func windowProc(w, msg, a, b uintptr) uintptr {
 	case 0x7e:
 		end()
 	case 0x1c:
-		if a == 0 && recording {
+		if a == 0 && (recording || hotRecording) {
 			stopRecording("窗口失去焦点，录入已取消。")
 		}
 	case 0x10:
 		if w == mainWindow {
+			if updates.Installing() {
+				return 0
+			}
+			hideLocator()
+			ui("KillTimer", w, 46)
+			ui("KillTimer", w, 47)
 			stopDiscovery()
 			ui("KillTimer", w, 44)
 			stopBoard()
+			bindPreferences(nil)
 			if cancel != nil {
 				cancel()
 			}
+			closeFiles()
 			ui("DestroyWindow", mainWindow)
 			return 0
 		}
@@ -377,16 +473,19 @@ func create() bool {
 	ui("AdjustWindowRectEx", uintptr(unsafe.Pointer(&r)), style, 0, 0)
 	w, h := r.Right-r.Left, r.Bottom-r.Top
 	x, y := (work.Left+work.Right-w)/2, (work.Top+work.Bottom-h)/2
-	mainWindow = ui("CreateWindowExW", 0, uintptr(unsafe.Pointer(str(class))), uintptr(unsafe.Pointer(str("邻键  ·  LinkDesk 2.1"))), style, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
+	mainWindow = ui("CreateWindowExW", 0, uintptr(unsafe.Pointer(str(class))), uintptr(unsafe.Pointer(str("邻键  ·  LinkDesk 2.3"))), style, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
 	if mainWindow == 0 {
 		return false
 	}
-	overlay = ui("CreateWindowExW", 0x08000088, uintptr(unsafe.Pointer(str(class))), uintptr(unsafe.Pointer(str("LinkDesk"))), 0x80000000, 0, 0, xy(180), xy(42), 0, 0, instance, 0)
-	button(idDevices, 211, 17, 118, 35)
-	button(idMapping, 337, 17, 111, 35)
+	overlay = ui("CreateWindowExW", 0x08000088, uintptr(unsafe.Pointer(str(class))), uintptr(unsafe.Pointer(str("LinkDesk"))), 0x80000000, 0, 0, xy(360), xy(42), 0, 0, instance, 0)
+	button(idDevices, 190, 17, 100, 35)
+	button(idMapping, 296, 17, 84, 35)
+	button(idUpdate, 386, 17, 83, 35)
+	button(idShake, 472, 150, 140, 34)
 	button(idAuto, 507, 68, 105, 32)
 	deviceBox = nativeControl("COMBOBOX", idDeviceBox, 0x200003, 28, 106, 476, 238)
 	button(idFind, 514, 104, 98, 36)
+	button(idFileAction, 504, 104, 108, 36)
 	edit = nativeControl("EDIT", 99, 0x80, 110, 157, 209, 22)
 	send(edit, 0xc5, 15, 0)
 	send(edit, 0x1501, 1, uintptr(unsafe.Pointer(str("例如 192.168.1.25"))))
@@ -397,8 +496,11 @@ func create() bool {
 	button(idReverse, 169, 531, 122, 34)
 	button(idQuick, 308, 531, 119, 34)
 	button(idClipboard, 447, 531, 165, 34)
-	button(idCancel, 28, 606, 120, 44)
-	button(idMain, 28, 606, 584, 44)
+	button(idHot, 28, 575, 136, 34)
+	button(idHotRecord, 169, 575, 316, 34)
+	button(idHotReset, 496, 575, 116, 34)
+	button(idCancel, 28, 650, 120, 44)
+	button(idMain, 28, 650, 584, 44)
 	button(idSwap, 28, 105, 187, 35)
 	button(idNative, 225, 105, 187, 35)
 	button(idReset, 464, 105, 148, 35)
@@ -416,7 +518,7 @@ func create() bool {
 	button(idBack, 96, 534, 136, 32)
 	button(idForward, 240, 534, 136, 32)
 	button(idSwitch, 384, 534, 228, 32)
-	button(idDone, 28, 606, 584, 44)
+	button(idDone, 28, 650, 584, 44)
 	initEditor()
 	applyDevices(nil)
 	update()
@@ -424,22 +526,30 @@ func create() bool {
 }
 func main() {
 	runtime.LockOSThread()
+	if int32(call(ole, "OleInitialize", 0)) >= 0 {
+		defer call(ole, "OleUninitialize")
+	}
 	loadConfig()
 	if !create() {
 		ui("MessageBoxW", 0, uintptr(unsafe.Pointer(str("窗口初始化失败，请重新打开邻键。"))), uintptr(unsafe.Pointer(str("LinkDesk"))), 16)
 		return
 	}
+	setupEdge()
+	defer destroyEdge()
 	call(wts, "WTSRegisterSessionNotification", mainWindow, 0)
 	ui("ShowWindow", mainWindow, 5)
 	ui("UpdateWindow", mainWindow)
 	ui("SetFocus", buttons[idDevices])
 	ui("SetTimer", mainWindow, 44, 6000, 0)
+	configureLocator()
+	ui("SetTimer", mainWindow, 46, 60000, 0)
+	updates.Tick(scanContext)
 	if options.Auto {
 		find()
 	}
 	var msg message
 	for int32(ui("GetMessageW", uintptr(unsafe.Pointer(&msg)), 0, 0, 0)) > 0 {
-		if captureShortcut(msg) {
+		if recordSwitch(msg) || captureShortcut(msg) {
 			continue
 		}
 		if msg.ID == 0x100 && msg.WParam == 9 {

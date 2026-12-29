@@ -16,6 +16,9 @@ func SendWithLatency(ctx context.Context, c net.Conn, in <-chan Frame, back func
 	SendSession(ctx, c, in, back, sample, nil)
 }
 func SendSession(ctx context.Context, c net.Conn, in <-chan Frame, back func(int32), sample func(time.Duration), board *Clipboard) {
+	SendDesktop(ctx, c, in, back, sample, board, nil, nil)
+}
+func SendDesktop(ctx context.Context, c net.Conn, in <-chan Frame, back func(int32), sample func(time.Duration), board *Clipboard, files *Files, prefs *PreferenceSync) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	pending := make(chan time.Time, 16)
@@ -28,6 +31,22 @@ func SendSession(ctx context.Context, c net.Conn, in <-chan Frame, back func(int
 				return
 			}
 			switch f.Kind {
+			case displaySize:
+				if !prefs.setDisplay(f) {
+					return
+				}
+			case preferenceEdit:
+				if prefs.handle(f, c) != nil {
+					return
+				}
+			case DragReturn:
+				if files.Signal(f) != nil {
+					return
+				}
+			case fileOffer, edgeOffer, fileAccept, fileBlock, fileAck, fileSeal, fileSaved, fileStop:
+				if files.handle(f, c) != nil {
+					return
+				}
 			case clipOffer, clipText:
 				if board.handle(f, c) != nil {
 					return
@@ -51,12 +70,12 @@ func SendSession(ctx context.Context, c net.Conn, in <-chan Frame, back func(int
 			}
 		}
 	}()
-	ping := time.NewTicker(400 * time.Millisecond)
+	ping := time.NewTicker(200 * time.Millisecond)
 	defer ping.Stop()
 	// Send the first move immediately. Pace only consecutive motion, retaining
 	// every delta and flushing before each button, scroll or key transition.
-	const interval = 2 * time.Millisecond
-	timer := time.NewTimer(interval)
+	var burstUntil time.Time
+	timer := time.NewTimer(2 * time.Millisecond)
 	timer.Stop()
 	defer timer.Stop()
 	var wake <-chan time.Time
@@ -79,6 +98,10 @@ func SendSession(ctx context.Context, c net.Conn, in <-chan Frame, back func(int
 		if f.Kind != 0 {
 			if f.Kind == Enter || f.Kind == Leave {
 				last = time.Time{}
+				if f.Kind == Enter {
+					burstUntil = time.Now().Add(handoffWindow)
+					files.prioritizeInput()
+				}
 			}
 			if f.Kind == Ping {
 				select {
@@ -117,6 +140,9 @@ func SendSession(ctx context.Context, c net.Conn, in <-chan Frame, back func(int
 				return
 			}
 			f = frame
+			if f.Kind == Ping {
+				files.prioritizeInput()
+			}
 		}
 		if ctx.Err() != nil {
 			return
@@ -147,9 +173,13 @@ func SendSession(ctx context.Context, c net.Conn, in <-chan Frame, back func(int
 				x, y = f.X, f.Y
 			}
 			move = Frame{Motion, x, y}
-			if i < 127 && len(in) > 0 {
+			if i < 1023 && len(in) > 0 {
 				f = <-in
 				continue
+			}
+			interval := 2 * time.Millisecond
+			if time.Now().Before(burstUntil) {
+				interval = time.Millisecond
 			}
 			remaining := interval - time.Since(last)
 			if remaining <= 0 {

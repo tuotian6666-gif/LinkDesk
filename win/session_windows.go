@@ -7,6 +7,7 @@ import (
 	"linkdesk/link"
 	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unsafe"
 )
@@ -29,6 +30,7 @@ var (
 	rttMS         int64
 	stage         int
 	remote        bool
+	activeHot     switchKey
 	hint          = initialHint
 	code          string
 	cancel        context.CancelFunc
@@ -52,6 +54,9 @@ func end() {
 	update()
 }
 func action() {
+	if updating {
+		return
+	}
 	switch stage {
 	case idle:
 		ip := net.ParseIP(strings.TrimSpace(address()))
@@ -75,6 +80,9 @@ func action() {
 			stop()
 			queue(func() {
 				stage = idle
+				bindPreferences(nil)
+				cancelRecording()
+				bindFiles(nil)
 				stopBoard()
 				legacySession = false
 				tailSession = false
@@ -118,7 +126,7 @@ func session(ctx context.Context, ip string, s settings) string {
 	raw, err := d.DialContext(ctx, "tcp4", fmt.Sprintf("%s:%d", ip, link.Port))
 	if err != nil {
 		if tail {
-			return "请检查 Mac 端邻键 2.1、Tailscale 入站权限和 TCP 48571。"
+			return "请检查 Mac 端邻键版本、Tailscale 入站权限和 TCP 48571。"
 		}
 		return "连接失败。检查 Mac 地址、局域网和防火墙，然后重试。"
 	}
@@ -131,7 +139,7 @@ func session(ctx context.Context, ip string, s settings) string {
 	c.SetDeadline(time.Now().Add(6 * time.Second))
 	if c.HandshakeContext(ctx) != nil {
 		if tail {
-			return "握手失败。请在 Mac 上更新到邻键 2.1、授予辅助功能并断开旧连接。"
+			return "握手失败。请在 Mac 上更新邻键、授予辅助功能并断开旧连接。"
 		}
 		return "无法握手。请确认 Mac 已授权辅助功能且未被其他设备占用。"
 	}
@@ -161,22 +169,46 @@ func session(ctx context.Context, ip string, s settings) string {
 	if err != nil {
 		return "未完成配对。请确认 Mac 已授权辅助功能、没有其他连接，再重试。"
 	}
+	protocol := c.ConnectionState().NegotiatedProtocol
+	var files *link.Files
+	if link.SupportsFiles(protocol) {
+		files = link.NewFiles(ctx, false, downloadFolder())
+		files.Desktop = desktopFolder()
+		go files.Run(c, stop)
+	}
 	var board *link.Clipboard
-	if c.ConnectionState().NegotiatedProtocol == link.Protocol {
+	if link.SupportsClipboard(protocol) {
 		board = link.NewClipboard(ctx, false)
 		go board.Run(c, stop)
 	}
-	out := make(chan link.Frame, 512)
+	prefs := link.NewPreferenceSync(ctx, protocol, false)
+	if prefs != nil {
+		go prefs.Run(c, stop)
+	}
+	// Enough headroom for a burst from high polling rate mice. The sender
+	// merges queued moves before the next discrete input.
+	out := make(chan link.Frame, 2048)
 	back := make(chan int32, 1)
+	var hookThread atomic.Uint32
+	heartbeat := new(peerHeartbeat)
+	wake := func() {
+		if thread := hookThread.Load(); thread != 0 {
+			ui("PostThreadMessageW", uintptr(thread), 0, 0, 0)
+		}
+	}
+	defer context.AfterFunc(ctx, wake)()
+	defer hookThread.Store(0)
 	go func() {
 		defer stop()
 		var lastSample time.Time
-		link.SendSession(ctx, c, out, func(y int32) {
+		link.SendDesktop(ctx, c, out, func(y int32) {
 			select {
 			case back <- y:
+				wake()
 			default:
 			}
 		}, func(rtt time.Duration) {
+			heartbeat.mark()
 			if time.Since(lastSample) < time.Second {
 				return
 			}
@@ -191,25 +223,39 @@ func session(ctx context.Context, ip string, s settings) string {
 					ui("InvalidateRect", mainWindow, uintptr(unsafe.Pointer(&region)), 0)
 				}
 			})
-		}, board)
+		}, board, files, prefs)
 	}()
 	notify := func(mac bool, p point) {
-		queue(func() {
-			if stage != online {
+		hot := current.Hot
+		show := func() {
+			if stage != online || ctx.Err() != nil {
 				return
 			}
 			remote = mac
+			activeHot = hot
 			if mac {
-				hint = "正在控制 Mac。按 F12 可立即返回 Windows。"
-				ui("SetWindowPos", overlay, ^uintptr(0), uintptr(int(p.X)-px(90)), uintptr(int(p.Y)-px(21)), uintptr(px(180)), uintptr(px(42)), 0x50)
+				hint = returnHint()
+				w := overlayWidth()
+				ui("SetWindowPos", overlay, ^uintptr(0), uintptr(int(p.X)-px(w/2)), uintptr(int(p.Y)-px(21)), uintptr(px(w)), uintptr(px(42)), 0x50)
+				ui("InvalidateRect", overlay, 0, 0)
 			} else {
 				hint = connectedHint()
 				ui("ShowWindow", overlay, 0)
 			}
 			update()
-		})
+		}
+		// A stalled UI must never block the low-level input callbacks.
+		select {
+		case pending <- show:
+			ui("PostMessageW", mainWindow, 0x8001, 0, 0)
+		default:
+			stop()
+		}
 	}
-	err = runHooks(ctx, s, out, back, stop, notify, func() {
+	err = runHooks(ctx, s, out, back, stop, notify, files, func() {
+		current.prefs = prefs
+		current.heartbeat = heartbeat
+		hookThread.Store(uint32(call(kernel, "GetCurrentThreadId")))
 		queue(func() {
 			if ctx.Err() != nil {
 				return
@@ -221,6 +267,8 @@ func session(ctx context.Context, ip string, s settings) string {
 				ui("SetTimer", mainWindow, 45, 50, 0)
 			}
 			stage = online
+			bindPreferences(prefs)
+			bindFiles(files)
 			code = ""
 			hint = connectedHint()
 			update()
@@ -232,11 +280,17 @@ func session(ctx context.Context, ip string, s settings) string {
 	return "连接已断开，键鼠已返回 Windows。请重新连接。"
 }
 func connectedHint() string {
+	if !options.Hot.Enabled {
+		if !options.Edge {
+			return switchHint()
+		}
+		return "移到屏幕" + options.Name() + "侧的相邻区域切换，从 Mac 相邻边缘返回。"
+	}
 	if !options.Edge {
-		return "按 F12 在两台电脑间切换。最小化窗口后仍可使用。"
+		return "按 " + options.Hot.name() + " 在两台电脑间切换。最小化窗口后仍可使用。"
 	}
 	if legacySession {
 		return "已连接旧版 Mac，可使用左右居中布局和按键映射。"
 	}
-	return "移到屏幕" + options.Name() + "侧的相邻区域并稍停，或按 F12 切换到 Mac。"
+	return "移到屏幕" + options.Name() + "侧的相邻区域并稍停，或按 " + options.Hot.name() + " 切换到 Mac。"
 }

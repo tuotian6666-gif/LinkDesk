@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 )
 
-// Only protocol 3, after both sides have completed Pair. All application
+// Protocols 3 and above, after both sides have completed Pair. All application
 // messages are written atomically as one TLS Write, including the header.
 const MaxClipboard = 64 * 1024
 const (

@@ -87,7 +87,7 @@ func fillWhite(dc uintptr, r rect) {
 func render(dc uintptr) {
 	fillWhite(dc, area(0, 0, width, height))
 	label(dc, "邻键", area(28, 11, 64, 46), -25, ink, 0)
-	label(dc, "LinkDesk 2.1", area(92, 15, 116, 41), -14, muted, 0)
+	label(dc, "LinkDesk 2.3", area(88, 15, 98, 41), -14, muted, 0)
 	status := []string{"未连接", "正在查找", "正在连接", "核对数字", "等待确认", "已连接", "断开中"}[stage]
 	bg, fg := cloud, muted
 	if stage == online {
@@ -107,13 +107,24 @@ func render(dc uintptr) {
 	} else {
 		renderDevices(dc)
 	}
+	if notice := switchHint(); notice != "" && canEdit() && !recording {
+		msg = notice
+	}
 	if saveWarning != "" {
 		msg = saveWarning
 	}
-	label(dc, msg, area(12, 570, 616, 28), 13, muted, 1)
+	if updates.Installing() {
+		msg = "正在下载并校验更新，完成后将自动重启。"
+	}
+	label(dc, msg, area(12, 614, 616, 28), 13, muted, 1)
 }
 func renderDevices(dc uintptr) {
-	label(dc, "连接 Mac", area(28, 68, 168, 32), -16, ink, 0)
+	title := "连接 Mac"
+	if stage == online {
+		title = "文件互传"
+		renderFiles(dc)
+	}
+	label(dc, title, area(28, 68, 168, 32), -16, ink, 0)
 	status := scanMessage
 	if scanning {
 		status = "正在查找…"
@@ -134,14 +145,20 @@ func renderDevices(dc uintptr) {
 	label(dc, status, area(196, 68, 284, 32), 13, muted, 0)
 	label(dc, "Mac IP", area(28, 147, 65, 40), -14, ink, 0)
 	box(dc, area(98, 149, 233, 36), 7, white, line)
-	label(dc, "局域网 IPv4 或 Tailscale 100.x", area(344, 148, 268, 38), 13, muted, 2)
+	label(dc, "局域网 / 100.x", area(341, 148, 122, 38), 13, muted, 0)
 	heading := "屏幕布局"
 	x := "拖动 MacBook，亮线表示可穿越的边缘"
 	if options.Offset != 0 {
 		x = fmt.Sprintf("沿边偏移 %+d%%    ·    共享边缘 %d%%", options.Offset, 100-max(options.Offset, -options.Offset))
 	}
 	if !options.Edge {
-		x = "已关闭贴边切换，按 F12 切换控制"
+		x = "已关闭贴边切换"
+		if options.Hot.Enabled {
+			x += "，按 " + options.Hot.name() + " 切换控制"
+		}
+	}
+	if stage == online {
+		x = "Ctrl+Alt+Shift+F12   ·   紧急断开并返回 Windows"
 	}
 	if stage == checking || stage == waiting {
 		heading = "配对确认"
@@ -237,9 +254,9 @@ func paint(w uintptr) {
 	dc := ui("BeginPaint", w, uintptr(unsafe.Pointer(&ps)))
 	defer ui("EndPaint", w, uintptr(unsafe.Pointer(&ps)))
 	if w == overlay {
-		r := area(0, 0, 180, 42)
+		r := area(0, 0, overlayWidth(), 42)
 		box(dc, r, 0, 0x102634, 0x102634)
-		label(dc, "Mac    ·    F12 返回", r, -15, 0x79E8D4, 1)
+		label(dc, overlayHint(), r, -15, 0x79E8D4, 1)
 		return
 	}
 	buf := draw("CreateCompatibleDC", dc)
@@ -259,6 +276,20 @@ func paintButton(b *drawItem) {
 	txt := caption(int(b.ID))
 	selected := false
 	switch b.ID {
+	case idFileAction:
+		if fileView.Phase == link.FileIncoming {
+			bg, fg, outline = mint, white, mint
+		}
+		if fileView.Active() && fileView.Phase != link.FileIncoming {
+			fg = 0x9C3D28
+		}
+	case idHotRecord:
+		selected = hotRecording
+		size = -13
+	case idUpdate:
+		selected = updates.Available()
+		size = -13
+		fg = sea
 	case idDevices, idMapping:
 		selected = b.ID == idDevices && page == devicesPage || b.ID == idMapping && page == mappingPage
 	case idRecord:
@@ -286,8 +317,11 @@ func paintButton(b *drawItem) {
 		}
 	case idFind:
 		fg = sea
-	case idEdge, idAuto, idReverse, idQuick, idClipboard:
-		selected = b.ID == idEdge && options.Edge || b.ID == idAuto && options.Auto || b.ID == idReverse && options.Reverse || b.ID == idQuick && options.Quick
+	case idEdge, idAuto, idReverse, idQuick, idClipboard, idShake, idHot:
+		if b.ID == idHot {
+			selected = options.Hot.Enabled
+		}
+		selected = selected || b.ID == idEdge && options.Edge || b.ID == idAuto && options.Auto || b.ID == idReverse && options.Reverse || b.ID == idQuick && options.Quick || b.ID == idShake && options.Shake
 		if b.ID == idClipboard {
 			selected, _ = sharedBoard.State()
 			if sharedBoard == nil {

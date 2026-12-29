@@ -23,7 +23,7 @@ def main(build):
         template = template.replace(token, "data:image/png;base64," + base64.b64encode(img).decode("ascii"))
 
     sources = [src / name for name in ("go.mod", "go.sum", "BUILD.md", "NOTICE.txt")]
-    for folder in ("link", "mac", "win", "resources"):
+    for folder in ("link", "mac", "win", "updater", "resources"):
         for p in sorted((src / folder).iterdir()):
             if p.is_file() and p.suffix in {".go", ".py", ".manifest", ".ico", ".icns", ".png", ".html"}:
                 sources.append(p)
