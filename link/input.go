@@ -167,6 +167,9 @@ func (r *Receiver) Apply(f Frame) (Frame, error) {
 const Timeout = 2400 * time.Millisecond
 
 func Receive(conn net.Conn, s Sink) error {
+	return ReceiveSession(conn, s, nil)
+}
+func ReceiveSession(conn net.Conn, s Sink, board *Clipboard) error {
 	r := Receiver{Sink: s}
 	defer r.Release()
 	for {
@@ -174,6 +177,12 @@ func Receive(conn net.Conn, s Sink) error {
 		in, err := Read(conn)
 		if err != nil {
 			return err
+		}
+		if in.Kind == clipOffer || in.Kind == clipText {
+			if err := board.handle(in, conn); err != nil {
+				return err
+			}
+			continue
 		}
 		out, err := r.Apply(in)
 		if err != nil {

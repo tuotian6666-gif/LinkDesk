@@ -22,6 +22,7 @@ const (
 	NeedsAccess
 	Occupied
 	OldVersion
+	TailOnline
 )
 
 type Device struct {
@@ -36,6 +37,8 @@ func (d Device) Label() string {
 		desc = "待授权"
 	case Occupied:
 		desc = "使用中"
+	case TailOnline:
+		return "Tailscale   ·   " + d.Name + "   ·   " + d.IP + "   ·   在线"
 	case OldVersion:
 		desc = "旧版"
 	}

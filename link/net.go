@@ -19,7 +19,8 @@ import (
 )
 
 const Port = 48571
-const Protocol = "linkdesk/2"
+const Protocol = "linkdesk/3"
+const Previous = "linkdesk/2"
 const Legacy = "linkdesk/1"
 const (
 	Hello byte = 1 + iota
@@ -36,7 +37,7 @@ const (
 	Return
 )
 
-// Each frame is exactly 9 bytes. There is no command, file or text channel.
+// Each header is 9 bytes. Only a v3 clipboard text header has a payload.
 type Frame struct {
 	Kind byte
 	X, Y int32
@@ -75,13 +76,13 @@ func ServerTLS() (*tls.Config, error) {
 		return nil, err
 	}
 	return &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{raw}, PrivateKey: key}},
-		MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol, Legacy}, SessionTicketsDisabled: true}, nil
+		MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol, Previous, Legacy}, SessionTicketsDisabled: true}, nil
 }
 
 func ClientTLS() *tls.Config {
 	// No CA is involved. Both users must compare a TLS exporter value on
 	// the two physical screens before the session accepts any input.
-	return &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol, Legacy}, SessionTicketsDisabled: true}
+	return &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol, Previous, Legacy}, SessionTicketsDisabled: true}
 }
 
 var ErrPair = errors.New("pairing declined or expired")
@@ -96,7 +97,7 @@ func Pair(ctx context.Context, c *tls.Conn, server bool, ask Confirm) error {
 		return err
 	}
 	st := c.ConnectionState()
-	if st.NegotiatedProtocol != Protocol && st.NegotiatedProtocol != Legacy {
+	if st.NegotiatedProtocol != Protocol && st.NegotiatedProtocol != Previous && st.NegotiatedProtocol != Legacy {
 		return ErrPair
 	}
 	raw, err := st.ExportKeyingMaterial("EXPORTER-LinkDesk-display-v1", nil, 8)

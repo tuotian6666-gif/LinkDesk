@@ -25,7 +25,7 @@ type capture struct {
 	output                 chan<- link.Frame
 	cancel                 context.CancelFunc
 	remote, hotDown, armed bool
-	start                  time.Time
+	start, lastWarm        time.Time
 	m                      rect
 	from, anchor           point
 	keys                   [256]bool
@@ -124,6 +124,12 @@ func edgeInfo(l link.Layout, p point, m rect) (int32, point, bool) {
 	_, overlap := l.ToMac(l.Along(m.Right-m.Left, m.Bottom-m.Top, p.X-m.Left, p.Y-m.Top))
 	return away, next, overlap
 }
+func (c *capture) edgeDelay() time.Duration {
+	if c.Quick {
+		return 65 * time.Millisecond
+	}
+	return 220 * time.Millisecond
+}
 func (c *capture) edgeTick() {
 	if c.remote {
 		return
@@ -144,6 +150,11 @@ func (c *capture) edgeTick() {
 	if away >= 12 {
 		c.armed = true
 	}
+	// Wake an idle Wi-Fi path before the handoff without sending any input.
+	if c.armed && overlap && away <= 48 && time.Since(c.lastWarm) > 800*time.Millisecond {
+		c.lastWarm = time.Now()
+		c.send(link.Ping, 0, 0)
+	}
 	if !c.armed || !overlap || away != 0 || ui("MonitorFromPoint", next.pack(), 0) != 0 {
 		c.start = time.Time{}
 		return
@@ -152,7 +163,7 @@ func (c *capture) edgeTick() {
 		c.start = time.Now()
 		return
 	}
-	if time.Since(c.start) >= 220*time.Millisecond {
+	if time.Since(c.start) >= c.edgeDelay() {
 		c.armed = false
 		c.enter()
 	}
@@ -232,6 +243,9 @@ func mouseHook(code, w uintptr, m *mouseData) uintptr {
 	case 0x200:
 		// Suppressing a physical WM_MOUSEMOVE leaves the Windows cursor
 		// stationary. Read its actual position in case the OS repositioned it.
+		if m.P == c.anchor {
+			return 1
+		}
 		p := cursor()
 		dx, dy := m.P.X-p.X, m.P.Y-p.Y
 		if dx != 0 || dy != 0 {
@@ -275,7 +289,7 @@ func runHooks(ctx context.Context, s settings, out chan<- link.Frame, back <-cha
 		return errors.New("无法启用鼠标共享")
 	}
 	defer ui("UnhookWindowsHookEx", m)
-	timer := ui("SetTimer", 0, 0, 20, 0)
+	timer := ui("SetTimer", 0, 0, 10, 0)
 	if timer == 0 {
 		return errors.New("无法启动切换计时器")
 	}

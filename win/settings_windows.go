@@ -13,11 +13,12 @@ import (
 type settings struct {
 	link.Layout
 	Edge, Swap, Reverse, Auto bool
+	Quick                     bool
 	Rules                     []link.Rule
 }
 
 func defaults() settings {
-	return settings{Layout: link.Layout{Side: link.Right}, Edge: true, Swap: true, Auto: true}
+	return settings{Layout: link.Layout{Side: link.Right}, Edge: true, Swap: true, Auto: true, Quick: true}
 }
 
 var options = defaults()

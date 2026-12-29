@@ -15,7 +15,7 @@ def main(build):
         assert mac.testzip() is None
         assert mac.getinfo("LinkDesk.app/Contents/MacOS/LinkDesk").external_attr >> 16 == 0o100755
     template = (src / "resources/guide.html").read_text(encoding="utf-8")
-    for name in ("window2", "layout2", "editor2", "pair2", "connected2"):
+    for name in ("window2", "tailscale2", "layout2", "editor2", "pair2", "connected2"):
         img = (build / "previews" / (name + ".png")).read_bytes()
         assert img.startswith(b"\x89PNG\r\n\x1a\n")
         token = "{{" + name + "}}"
@@ -37,7 +37,7 @@ def main(build):
     page = template.replace("{{hashes}}", hashes).replace(
         "{{licenses}}", html.escape((src / "NOTICE.txt").read_text(encoding="utf-8"))
     )
-    assert "{{" not in page and page.count("data:image/png;base64,") == 5
+    assert "{{" not in page and page.count("data:image/png;base64,") == 6
     (out / "邻键使用指南.html").write_text(page, encoding="utf-8")
     print(hashes)
 

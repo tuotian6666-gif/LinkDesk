@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -10,9 +11,25 @@ var kernel = syscall.NewLazyDLL("kernel32.dll")
 var gdi = syscall.NewLazyDLL("gdi32.dll")
 var wts = syscall.NewLazyDLL("wtsapi32.dll")
 
+type procID struct {
+	dll  *syscall.LazyDLL
+	name string
+}
+
+var procs sync.Map
+
+func findProc(d *syscall.LazyDLL, name string) *syscall.LazyProc {
+	key := procID{d, name}
+	if p, ok := procs.Load(key); ok {
+		return p.(*syscall.LazyProc)
+	}
+	p, _ := procs.LoadOrStore(key, d.NewProc(name))
+	return p.(*syscall.LazyProc)
+}
+
 //go:uintptrescapes
 func call(d *syscall.LazyDLL, s string, a ...uintptr) uintptr {
-	v, _, _ := d.NewProc(s).Call(a...)
+	v, _, _ := findProc(d, s).Call(a...)
 	return v
 }
 

@@ -46,6 +46,20 @@ func TestWindow(t *testing.T) {
 		t.Fatal("device box has no caption")
 	}
 	snapshot(t, dir, "window2")
+	ts := link.Device{IP: "100.66.20.7", Name: "MacBook-Air", Status: link.TailOnline}
+	applyDevices(append(found, ts))
+	send(deviceBox, 0x14e, 3, 0)
+	send(mainWindow, 0x111, idDeviceBox|0x10000, deviceBox)
+	if address() != ts.IP || !strings.Contains(comboText(deviceBox), "Tailscale") || !strings.Contains(deviceHint(), "Tailscale") {
+		t.Fatal("tailnet picker")
+	}
+	snapshot(t, dir, "tailscale2")
+	send(buttons[idQuick], 0xf5, 0, 0)
+	if options.Quick {
+		t.Fatal("quick mode toggle")
+	}
+	send(buttons[idQuick], 0xf5, 0, 0)
+	applyDevices(found)
 	send(deviceBox, 0x14e, 2, 0)
 	send(mainWindow, 0x111, idDeviceBox|0x10000, deviceBox)
 	if selectedIP != "192.168.1.28" || address() != selectedIP {
@@ -132,12 +146,27 @@ func TestWindow(t *testing.T) {
 		t.Fatal("rule delete failed")
 	}
 	send(buttons[idDone], 0xf5, 0, 0)
+	applyDevices(append(found, ts))
+	send(deviceBox, 0x14e, 3, 0)
+	send(mainWindow, 0x111, idDeviceBox|0x10000, deviceBox)
 	stage = checking
 	code = "1234  5678"
 	hint = "两边的 8 位数字完全一致时，才在两台电脑上确认。"
 	update()
 	snapshot(t, dir, "pair2")
 	stage = online
+	sharedBoard = link.NewClipboard(t.Context(), false)
+	update()
+	send(buttons[idClipboard], 0xf5, 0, 0)
+	if caption(idClipboard) != "等待 Mac 开启" {
+		t.Fatal("clipboard opt-in")
+	}
+	send(buttons[idClipboard], 0xf5, 0, 0)
+	if caption(idClipboard) != "同步剪贴板" {
+		t.Fatal("clipboard opt-out")
+	}
+	tailSession = true
+	rttMS = 8
 	remote = true
 	hint = "正在控制 Mac。按 F12 可立即返回 Windows。"
 	update()

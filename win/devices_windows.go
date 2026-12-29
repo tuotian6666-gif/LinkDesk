@@ -25,7 +25,7 @@ func find() {
 	scanning = true
 	update()
 	go func() {
-		results := link.Discover(scanContext)
+		results := findDevices(scanContext)
 		if scanContext.Err() != nil {
 			return
 		}
@@ -67,7 +67,7 @@ func applyDevices(list []link.Device) {
 	}
 	misses = 0
 	if len(list) > 0 {
-		scanMessage = fmt.Sprintf("已发现 %d 台 Mac", len(list))
+		scanMessage = fmt.Sprintf("已发现 %d 个地址", len(list))
 	} else {
 		scanMessage = "暂未发现设备"
 	}
@@ -126,6 +126,11 @@ func deviceHint() string {
 		return "正在控制 Mac，按 F12 可立即返回 Windows。"
 	}
 	if stage == online {
+		if on, ready := sharedBoard.State(); ready {
+			return "双向同步新复制的纯文本，最多 64 KiB。复制敏感信息前请先关闭。"
+		} else if on {
+			return "请在 Mac 上点「开启剪贴板同步」。仅本次连接有效。"
+		}
 		return connectedHint()
 	}
 	if stage != idle {
@@ -136,6 +141,8 @@ func deviceHint() string {
 	}
 	if i := indexOfDevice(selectedIP); i >= 0 && hint == initialHint {
 		switch devices[i].Status {
+		case link.TailOnline:
+			return "Tailscale 已在线。请在这台 Mac 打开邻键 2.1 并核对地址。"
 		case link.NeedsAccess:
 			return "已发现 Mac，请先在 Mac 的辅助功能设置中允许 LinkDesk。"
 		case link.Occupied:

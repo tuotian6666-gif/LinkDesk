@@ -87,7 +87,7 @@ func fillWhite(dc uintptr, r rect) {
 func render(dc uintptr) {
 	fillWhite(dc, area(0, 0, width, height))
 	label(dc, "邻键", area(28, 11, 64, 46), -25, ink, 0)
-	label(dc, "LinkDesk 2.0", area(92, 15, 116, 41), -14, muted, 0)
+	label(dc, "LinkDesk 2.1", area(92, 15, 116, 41), -14, muted, 0)
 	status := []string{"未连接", "正在查找", "正在连接", "核对数字", "等待确认", "已连接", "断开中"}[stage]
 	bg, fg := cloud, muted
 	if stage == online {
@@ -113,18 +113,28 @@ func render(dc uintptr) {
 	label(dc, msg, area(12, 570, 616, 28), 13, muted, 1)
 }
 func renderDevices(dc uintptr) {
-	label(dc, "局域网内的 Mac", area(28, 68, 168, 32), -16, ink, 0)
+	label(dc, "连接 Mac", area(28, 68, 168, 32), -16, ink, 0)
 	status := scanMessage
 	if scanning {
 		status = "正在查找…"
 	}
 	if stage != idle {
 		status = "TLS 1.3  加密连接"
+		if stage == online {
+			route := "局域网"
+			if tailSession {
+				route = "Tailscale"
+			}
+			status = route + "   ·   TLS 1.3"
+			if rttMS > 0 {
+				status += fmt.Sprintf("   ·   往返 %d ms", rttMS)
+			}
+		}
 	}
 	label(dc, status, area(196, 68, 284, 32), 13, muted, 0)
 	label(dc, "Mac IP", area(28, 147, 65, 40), -14, ink, 0)
 	box(dc, area(98, 149, 233, 36), 7, white, line)
-	label(dc, "也可手动输入 Mac 显示的 IPv4 地址", area(344, 148, 268, 38), 13, muted, 2)
+	label(dc, "局域网 IPv4 或 Tailscale 100.x", area(344, 148, 268, 38), 13, muted, 2)
 	heading := "屏幕布局"
 	x := "拖动 MacBook，亮线表示可穿越的边缘"
 	if options.Offset != 0 {
@@ -147,7 +157,7 @@ func renderDevices(dc uintptr) {
 	} else {
 		drawScreens(dc)
 	}
-	label(dc, "F12   切换控制   ·   设置自动保存", area(313, 531, 299, 34), 13, muted, 2)
+
 }
 func drawScreens(dc uintptr) {
 	for x := 56; x < 610; x += 24 {
@@ -276,8 +286,14 @@ func paintButton(b *drawItem) {
 		}
 	case idFind:
 		fg = sea
-	case idEdge, idAuto, idReverse:
-		selected = b.ID == idEdge && options.Edge || b.ID == idAuto && options.Auto || b.ID == idReverse && options.Reverse
+	case idEdge, idAuto, idReverse, idQuick, idClipboard:
+		selected = b.ID == idEdge && options.Edge || b.ID == idAuto && options.Auto || b.ID == idReverse && options.Reverse || b.ID == idQuick && options.Quick
+		if b.ID == idClipboard {
+			selected, _ = sharedBoard.State()
+			if sharedBoard == nil {
+				fg = muted
+			}
+		}
 		v := int32(px(17))
 		y := (r.Bottom - v) / 2
 		bb := rect{1, y, v + 1, y + v}
@@ -294,7 +310,7 @@ func paintButton(b *drawItem) {
 			box(dc, bb, 4, white, 0x96AFB9)
 		}
 		r.Left = int32(px(25))
-		label(dc, txt, r, 14, ink, 0)
+		label(dc, txt, r, 14, fg, 0)
 		if b.State&16 != 0 {
 			ui("DrawFocusRect", dc, uintptr(unsafe.Pointer(&r)))
 		}

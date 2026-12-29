@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"time"
+	"unsafe"
 )
 
 const (
@@ -20,10 +21,12 @@ const (
 	stopping
 )
 
-const initialHint = "打开 Mac 端的邻键，即可发现设备。也可直接填写 IP。"
+const initialHint = "选择局域网或 Tailscale 设备，也可手动输入 Mac 的 IPv4 地址。"
 
 var (
 	legacySession bool
+	tailSession   bool
+	rttMS         int64
 	stage         int
 	remote        bool
 	hint          = initialHint
@@ -42,6 +45,7 @@ func end() {
 	if cancel == nil || stage == stopping {
 		return
 	}
+	stopBoard()
 	cancel()
 	stage = stopping
 	hint = "正在断开…"
@@ -51,8 +55,8 @@ func action() {
 	switch stage {
 	case idle:
 		ip := net.ParseIP(strings.TrimSpace(address()))
-		if !link.Local(ip) {
-			hint = "请输入 Mac 显示的局域网 IPv4 地址，例如 192.168.1.25。"
+		if !link.Local(ip) && !link.TailIP(ip) {
+			hint = "请输入 Mac 的局域网 IPv4 地址或 Tailscale 的 100.x 地址。"
 			update()
 			ui("SetFocus", edit)
 			return
@@ -71,7 +75,10 @@ func action() {
 			stop()
 			queue(func() {
 				stage = idle
+				stopBoard()
 				legacySession = false
+				tailSession = false
+				rttMS = 0
 				cancel = nil
 				answer = nil
 				remote = false
@@ -96,8 +103,23 @@ func action() {
 }
 func session(ctx context.Context, ip string, s settings) string {
 	d := net.Dialer{Timeout: 5 * time.Second}
+	tail := link.TailIP(net.ParseIP(ip))
+	if tail {
+		own := link.TailAddresses()
+		if len(own) == 0 {
+			return "请先在 Windows 打开 Tailscale，并确认已分配 IPv4 地址。"
+		}
+		if own[0].Equal(net.ParseIP(ip)) {
+			return "请填写 Mac 的 Tailscale 地址，不能填写本机地址。"
+		}
+		d.LocalAddr = &net.TCPAddr{IP: own[0]}
+		d.Timeout = 9 * time.Second
+	}
 	raw, err := d.DialContext(ctx, "tcp4", fmt.Sprintf("%s:%d", ip, link.Port))
 	if err != nil {
+		if tail {
+			return "请检查 Mac 端邻键 2.1、Tailscale 入站权限和 TCP 48571。"
+		}
 		return "连接失败。检查 Mac 地址、局域网和防火墙，然后重试。"
 	}
 	defer raw.Close()
@@ -108,6 +130,9 @@ func session(ctx context.Context, ip string, s settings) string {
 	c := tls.Client(raw, link.ClientTLS())
 	c.SetDeadline(time.Now().Add(6 * time.Second))
 	if c.HandshakeContext(ctx) != nil {
+		if tail {
+			return "握手失败。请在 Mac 上更新到邻键 2.1、授予辅助功能并断开旧连接。"
+		}
 		return "无法握手。请确认 Mac 已授权辅助功能且未被其他设备占用。"
 	}
 	legacy := c.ConnectionState().NegotiatedProtocol == link.Legacy
@@ -136,16 +161,37 @@ func session(ctx context.Context, ip string, s settings) string {
 	if err != nil {
 		return "未完成配对。请确认 Mac 已授权辅助功能、没有其他连接，再重试。"
 	}
+	var board *link.Clipboard
+	if c.ConnectionState().NegotiatedProtocol == link.Protocol {
+		board = link.NewClipboard(ctx, false)
+		go board.Run(c, stop)
+	}
 	out := make(chan link.Frame, 512)
 	back := make(chan int32, 1)
 	go func() {
 		defer stop()
-		link.Send(ctx, c, out, func(y int32) {
+		var lastSample time.Time
+		link.SendSession(ctx, c, out, func(y int32) {
 			select {
 			case back <- y:
 			default:
 			}
-		})
+		}, func(rtt time.Duration) {
+			if time.Since(lastSample) < time.Second {
+				return
+			}
+			lastSample = time.Now()
+			queue(func() {
+				if ctx.Err() != nil || stage != online {
+					return
+				}
+				rttMS = max(int64(1), rtt.Round(time.Millisecond).Milliseconds())
+				if page == devicesPage && ui("IsIconic", mainWindow) == 0 {
+					region := area(196, 68, 284, 32)
+					ui("InvalidateRect", mainWindow, uintptr(unsafe.Pointer(&region)), 0)
+				}
+			})
+		}, board)
 	}()
 	notify := func(mac bool, p point) {
 		queue(func() {
@@ -169,6 +215,11 @@ func session(ctx context.Context, ip string, s settings) string {
 				return
 			}
 			legacySession = legacy
+			tailSession = tail
+			sharedBoard = board
+			if board != nil {
+				ui("SetTimer", mainWindow, 45, 50, 0)
+			}
 			stage = online
 			code = ""
 			hint = connectedHint()

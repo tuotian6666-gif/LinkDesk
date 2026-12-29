@@ -77,6 +77,12 @@ func initUI() {
 				text(detail, "请在 Windows 端确认相同的数字")
 			}
 		}},
+		{Cmd: objc.RegisterName("toggleClipboard:"), Fn: func(id, objc.SEL, id) {
+			if sharedBoard != nil {
+				sharedBoard.Toggle()
+				pollBoard()
+			}
+		}},
 		{Cmd: objc.RegisterName("endSession:"), Fn: func(id, objc.SEL, id) { disconnect() }},
 		{Cmd: objc.RegisterName("windowWillClose:"), Fn: func(id, objc.SEL, id) { msg(app, "terminate:", id(0)) }},
 		{Cmd: objc.RegisterName("applicationWillTerminate:"), Fn: func(id, objc.SEL, id) {
@@ -101,7 +107,7 @@ func initUI() {
 	msg(item, "setSubmenu:", sub)
 	msg(app, "setMainMenu:", menu)
 	window = msg(msg(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", rect{0, 0, 494, 408}, uint64(7), uint64(2), false)
-	msg(window, "setTitle:", str("邻键  ·  LinkDesk 2.0"))
+	msg(window, "setTitle:", str("邻键  ·  LinkDesk 2.1"))
 	msg(window, "setReleasedWhenClosed:", false)
 	msg(window, "setDelegate:", delegate)
 	msg(window, "center")
@@ -119,20 +125,24 @@ func initUI() {
 	approve = button(242, 87, 192, "数字一致，允许控制", "confirm:")
 	cancelButton = button(60, 87, 168, "拒绝", "endSession:")
 	access = button(124, 87, 246, "打开辅助功能设置", "grant:")
+	clipButton = button(242, 87, 204, "开启剪贴板同步", "toggleClipboard:")
+	msg(clipButton, "setHidden:", true)
 	privacy = label(12, 40, 470, 24, 13, false, "")
 	msg(privacy, "setTextColor:", msg(cls("NSColor"), "secondaryLabelColor"))
-	msg(label(14, 17, 466, 21, 12, false, "局域网直连   ·   TLS 1.3 加密   ·   关闭窗口即停止接收"), "setTextColor:", msg(cls("NSColor"), "secondaryLabelColor"))
+	msg(label(14, 17, 466, 21, 12, false, "局域网 / Tailscale   ·   TLS 1.3   ·   关闭窗口即停止接收"), "setTextColor:", msg(cls("NSColor"), "secondaryLabelColor"))
 	msg(msg(cls("NSDistributedNotificationCenter"), "defaultCenter"), "addObserver:selector:name:object:", delegate, objc.RegisterName("endSession:"), str("com.apple.screenIsLocked"), id(0))
 	center := msg(msg(cls("NSWorkspace"), "sharedWorkspace"), "notificationCenter")
 	for _, name := range []string{"NSWorkspaceWillSleepNotification", "NSWorkspaceSessionDidResignActiveNotification"} {
 		msg(center, "addObserver:selector:name:object:", delegate, objc.RegisterName("endSession:"), str(name), id(0))
 	}
-	msg(cls("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", float64(0.12), delegate, objc.RegisterName("tick:"), id(0), true)
+	msg(cls("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", float64(0.033), delegate, objc.RegisterName("tick:"), id(0), true)
 	tick()
 	msg(window, "makeKeyAndOrderFront:", id(0))
 	msg(app, "activateIgnoringOtherApps:", true)
 }
 func disconnect() {
+	sharedBoard = nil
+	msg(clipButton, "setHidden:", true)
 	if closeConn != nil {
 		closeConn()
 	}
@@ -140,6 +150,7 @@ func disconnect() {
 	msg(approve, "setEnabled:", false)
 }
 func idle() {
+	msg(clipButton, "setHidden:", true)
 	msg(approve, "setHidden:", true)
 	msg(cancelButton, "setHidden:", true)
 	msg(access, "setHidden:", allowed.Load())
@@ -153,12 +164,12 @@ func idle() {
 		text(status, "允许邻键控制这台 Mac")
 		text(detail, "在“辅助功能”里打开 LinkDesk 开关，必要时手动添加此应用")
 		text(number, "⌘")
-	case len(link.Addresses()) == 0:
-		text(status, "请连接局域网")
-		text(detail, "让两台电脑连接同一路由器，再在 Windows 端查找")
+	case len(link.Addresses()) == 0 && len(link.TailAddresses()) == 0:
+		text(status, "请连接局域网或 Tailscale")
+		text(detail, "在两台电脑上开启 Tailscale，或使用同一局域网")
 	default:
 		text(status, "等待 Windows 连接")
-		text(detail, "Windows 会自动发现这台 Mac，也可手动填写下方地址")
+		text(detail, "Windows 可选设备，也可手动填写下方地址")
 		text(number, "↔")
 		text(privacy, "局域网设备名    "+deviceName)
 	}
@@ -167,6 +178,7 @@ func tick() {
 	for len(changes) > 0 {
 		(<-changes)()
 	}
+	pollBoard()
 	if time.Since(lastCheck) < time.Second {
 		return
 	}
@@ -176,10 +188,13 @@ func tick() {
 		disconnect()
 	}
 	ips := link.Addresses()
+	if tails := link.TailAddresses(); len(tails) > 0 {
+		ips = append([]string{"Tailscale  " + tails[0].String()}, ips...)
+	}
 	if len(ips) > 0 {
-		text(addresses, "Mac 地址    "+strings.Join(ips, "   /   "))
+		text(addresses, strings.Join(ips, "   /   "))
 	} else {
-		text(addresses, "暂无局域网 IPv4 地址")
+		text(addresses, "暂无可用 IPv4 地址")
 	}
 	if closeConn == nil {
 		idle()
@@ -220,7 +235,13 @@ func connected(active bool) {
 	text(privacy, "按 Windows 键盘上的 F12 切换控制")
 	msg(approve, "setHidden:", true)
 	msg(cancelButton, "setTitle:", str("断开连接"))
-	msg(cancelButton, "setFrame:", rect{159, 87, 176, 36})
+	if sharedBoard != nil {
+		msg(cancelButton, "setFrame:", rect{48, 87, 182, 36})
+		msg(clipButton, "setHidden:", false)
+		text(privacy, "双端开启后同步新复制的纯文本，复制敏感信息前请关闭")
+	} else {
+		msg(cancelButton, "setFrame:", rect{159, 87, 176, 36})
+	}
 	if active {
 		text(detail, "正在接收来自 Windows 的键盘和鼠标输入")
 		text(number, "Mac")
@@ -237,6 +258,13 @@ func serve(raw net.Conn, cfg *tls.Config) {
 	defer unblock()
 	defer func() {
 		changes <- func() {
+			sharedBoard = nil
+			boardTitle = ""
+			if sessionActivity != 0 {
+				msg(msg(cls("NSProcessInfo"), "processInfo"), "endActivity:", sessionActivity)
+				msg(sessionActivity, "release")
+				sessionActivity = 0
+			}
 			closeConn = nil
 			answer = nil
 			msg(cancelButton, "setFrame:", rect{60, 87, 168, 36})
@@ -249,12 +277,32 @@ func serve(raw net.Conn, cfg *tls.Config) {
 	if err != nil || !allowed.Load() || ctx.Err() != nil {
 		return
 	}
-	changes <- func() { connected(false) }
+	var board *link.Clipboard
+	if c.ConnectionState().NegotiatedProtocol == link.Protocol {
+		board = link.NewClipboard(ctx, true)
+		go board.Run(c, stop)
+	}
+	changes <- func() {
+		if ctx.Err() != nil {
+			return
+		}
+		sharedBoard = board
+		// NSActivityUserInitiatedAllowingIdleSystemSleep. End it on disconnect.
+		pi := msg(cls("NSProcessInfo"), "processInfo")
+		sessionActivity = msg(msg(pi, "beginActivityWithOptions:reason:", uint64(0x00efffff), str("邻键已配对，保持键鼠响应")), "retain")
+		connected(false)
+	}
 	q := &quartz{src: sourceCreate(-1), notify: func(active bool) { changes <- func() { connected(active) } }}
 	if q.src != 0 {
 		defer release(q.src)
 	}
-	link.Receive(c, q)
+	// Initialize the display and Quartz event machinery once at pairing.
+	// No event is posted until the sender explicitly transfers control.
+	q.Size()
+	if trial := mouseEvent(q.src, 5, point{}, 0); trial != 0 {
+		release(trial)
+	}
+	link.ReceiveSession(c, q, board)
 }
 func listen() {
 	defer close(disconnected)
@@ -287,7 +335,12 @@ func listen() {
 		if err != nil {
 			return
 		}
-		if !link.Local(conn.RemoteAddr().(*net.TCPAddr).IP) || !allowed.Load() || !busy.CompareAndSwap(false, true) {
+		local := conn.LocalAddr().(*net.TCPAddr).IP
+		var tunnels []net.IP
+		if link.TailIP(local) {
+			tunnels = link.TailAddresses()
+		}
+		if !link.AcceptPeer(local, conn.RemoteAddr().(*net.TCPAddr).IP, tunnels) || !allowed.Load() || !busy.CompareAndSwap(false, true) {
 			conn.Close()
 			continue
 		}
@@ -299,6 +352,7 @@ func listen() {
 }
 
 var deviceName string
+var sessionActivity id
 
 func main() {
 	host, _ := os.Hostname()

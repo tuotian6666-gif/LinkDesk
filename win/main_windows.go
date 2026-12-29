@@ -20,6 +20,8 @@ const (
 	idCenter
 	idEdge
 	idReverse
+	idQuick
+	idClipboard
 	idMain
 	idCancel
 	idSwap
@@ -79,6 +81,15 @@ func caption(id int) string {
 			return "查找中"
 		}
 		return "刷新"
+	case idClipboard:
+		on, ready := sharedBoard.State()
+		if ready {
+			return "剪贴板同步中"
+		}
+		if on {
+			return "等待 Mac 开启"
+		}
+		return "同步剪贴板"
 	case idRecord:
 		if recording {
 			return "等待按键"
@@ -92,7 +103,7 @@ func caption(id int) string {
 		}
 		return "保存规则"
 	}
-	return map[int]string{idDevices: "设备与屏幕", idMapping: "按键映射", idLeft: "←  左侧", idRight: "右侧  →", idAbove: "↑  上方", idBelow: "↓  下方", idCenter: "居中对齐", idAuto: "自动发现", idEdge: "贴边切换", idReverse: "反向滚动", idCancel: "取消", idSwap: "Ctrl → Command", idNative: "Win → Command", idReset: "恢复默认键位", idSrcCtrl: "Ctrl", idSrcAlt: "Alt", idSrcShift: "Shift", idSrcWin: "Win", idDstCtrl: "Control", idDstAlt: "Option", idDstShift: "Shift", idDstCmd: "Cmd", idNew: "新建", idDelete: "删除", idBack: "侧键 1 后退", idForward: "侧键 2 前进", idSwitch: "Alt + Tab 切换应用", idDone: "返回设备与屏幕"}[id]
+	return map[int]string{idDevices: "设备与屏幕", idMapping: "按键映射", idLeft: "←  左侧", idRight: "右侧  →", idAbove: "↑  上方", idBelow: "↓  下方", idCenter: "居中对齐", idAuto: "自动发现", idEdge: "贴边切换", idReverse: "反向滚动", idQuick: "快速切换", idCancel: "取消", idSwap: "Ctrl → Command", idNative: "Win → Command", idReset: "恢复默认键位", idSrcCtrl: "Ctrl", idSrcAlt: "Alt", idSrcShift: "Shift", idSrcWin: "Win", idDstCtrl: "Control", idDstAlt: "Option", idDstShift: "Shift", idDstCmd: "Cmd", idNew: "新建", idDelete: "删除", idBack: "侧键 1 后退", idForward: "侧键 2 前进", idSwitch: "Alt + Tab 切换应用", idDone: "返回设备与屏幕"}[id]
 }
 func button(id, x, y, w, h int) {
 	style := uintptr(0x5001000B)
@@ -152,6 +163,8 @@ func update() {
 		switch id {
 		case idDevices, idDone:
 			enabled = true
+		case idClipboard:
+			enabled = stage == online && !remote && sharedBoard != nil
 		case idFind:
 			enabled = stage == idle && !scanning
 		case idMain:
@@ -219,6 +232,15 @@ func click(id int) {
 		options.Offset = 0
 	case idEdge:
 		options.Edge = !options.Edge
+	case idClipboard:
+		if stage == online && sharedBoard != nil {
+			sharedBoard.Toggle()
+			pollBoard()
+			update()
+		}
+		return
+	case idQuick:
+		options.Quick = !options.Quick
 	case idReverse:
 		options.Reverse = !options.Reverse
 	case idAuto:
@@ -240,6 +262,10 @@ func windowProc(w, msg, a, b uintptr) uintptr {
 	}
 	switch msg {
 	case 0x113:
+		if w == mainWindow && a == 45 {
+			pollBoard()
+			return 0
+		}
 		if w == mainWindow && a == 44 && options.Auto && stage == idle && !dragging {
 			find()
 		}
@@ -306,6 +332,7 @@ func windowProc(w, msg, a, b uintptr) uintptr {
 		if w == mainWindow {
 			stopDiscovery()
 			ui("KillTimer", w, 44)
+			stopBoard()
 			if cancel != nil {
 				cancel()
 			}
@@ -350,7 +377,7 @@ func create() bool {
 	ui("AdjustWindowRectEx", uintptr(unsafe.Pointer(&r)), style, 0, 0)
 	w, h := r.Right-r.Left, r.Bottom-r.Top
 	x, y := (work.Left+work.Right-w)/2, (work.Top+work.Bottom-h)/2
-	mainWindow = ui("CreateWindowExW", 0, uintptr(unsafe.Pointer(str(class))), uintptr(unsafe.Pointer(str("邻键  ·  LinkDesk 2.0"))), style, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
+	mainWindow = ui("CreateWindowExW", 0, uintptr(unsafe.Pointer(str(class))), uintptr(unsafe.Pointer(str("邻键  ·  LinkDesk 2.1"))), style, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, instance, 0)
 	if mainWindow == 0 {
 		return false
 	}
@@ -367,7 +394,9 @@ func create() bool {
 		button(id, 28+i*119, 489, 108, 35)
 	}
 	button(idEdge, 28, 531, 136, 34)
-	button(idReverse, 184, 531, 136, 34)
+	button(idReverse, 169, 531, 122, 34)
+	button(idQuick, 308, 531, 119, 34)
+	button(idClipboard, 447, 531, 165, 34)
 	button(idCancel, 28, 606, 120, 44)
 	button(idMain, 28, 606, 584, 44)
 	button(idSwap, 28, 105, 187, 35)
