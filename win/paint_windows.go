@@ -87,7 +87,7 @@ func fillWhite(dc uintptr, r rect) {
 func render(dc uintptr) {
 	fillWhite(dc, area(0, 0, width, height))
 	label(dc, "邻键", area(28, 11, 64, 46), -25, ink, 0)
-	label(dc, "LinkDesk 2.3.1", area(88, 15, 108, 41), -14, muted, 0)
+	label(dc, "LinkDesk 2.4.0", area(88, 15, 108, 41), -14, muted, 0)
 	status := []string{"未连接", "正在查找", "正在连接", "核对数字", "等待确认", "已连接", "断开中"}[stage]
 	bg, fg := cloud, muted
 	if stage == online {

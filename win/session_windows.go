@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"linkdesk/link"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -53,6 +55,14 @@ func end() {
 	hint = "正在断开…"
 	update()
 }
+func winTrustStore() *link.TrustStore {
+	dir := os.Getenv("APPDATA")
+	if dir == "" {
+		return nil
+	}
+	return link.LoadTrustStore(filepath.Join(dir, "LinkDesk", "trusted.json"))
+}
+
 func action() {
 	if updating {
 		return
@@ -152,7 +162,7 @@ func session(ctx context.Context, ip string, s settings) string {
 	if legacy && !s.Legacy() {
 		return "旧版 Mac 仅支持左右居中排列。请更新 Mac 端，或改用左右居中。"
 	}
-	err = link.Pair(ctx, c, false, func(task context.Context, digits string) bool {
+	_, err = link.PairTrusted(ctx, c, false, winTrustStore(), func(task context.Context, digits string) bool {
 		a := make(chan bool, 1)
 		queue(func() {
 			if task.Err() != nil {

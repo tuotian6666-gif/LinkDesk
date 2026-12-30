@@ -19,7 +19,7 @@ import (
 	"unicode"
 )
 
-const Version = "2.3.1"
+const Version = "2.4.0"
 const repository = "tuotian6666-gif/LinkDesk"
 const feed = "https://api.github.com/repos/" + repository + "/releases/latest"
 const latestPage = "https://github.com/" + repository + "/releases/latest"

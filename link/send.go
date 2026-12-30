@@ -21,7 +21,7 @@ func SendSession(ctx context.Context, c net.Conn, in <-chan Frame, back func(int
 func SendDesktop(ctx context.Context, c net.Conn, in <-chan Frame, back func(int32), sample func(time.Duration), board *Clipboard, files *Files, prefs *PreferenceSync) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	pending := make(chan time.Time, 16)
+	pending := make(chan time.Time, 64)
 	go func() {
 		defer stop()
 		for {
@@ -117,7 +117,7 @@ func SendDesktop(ctx context.Context, c net.Conn, in <-chan Frame, back func(int
 		if n == 0 {
 			return true
 		}
-		c.SetWriteDeadline(time.Now().Add(time.Second))
+		c.SetWriteDeadline(time.Now().Add(3 * time.Second))
 		sent, err := c.Write(buf[:n])
 		return err == nil && sent == n
 	}

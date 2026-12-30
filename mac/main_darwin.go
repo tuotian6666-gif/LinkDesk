@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -132,7 +133,7 @@ func initUI() {
 	msg(item, "setSubmenu:", sub)
 	msg(app, "setMainMenu:", menu)
 	window = msg(msg(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", rect{0, 0, 494, 408}, uint64(7), uint64(2), false)
-	msg(window, "setTitle:", str("邻键  ·  LinkDesk 2.3.1"))
+	msg(window, "setTitle:", str("邻键  ·  LinkDesk 2.4.0"))
 	msg(window, "setReleasedWhenClosed:", false)
 	msg(window, "setDelegate:", delegate)
 	msg(window, "center")
@@ -315,8 +316,13 @@ func serve(raw net.Conn, cfg *tls.Config) {
 		}
 	}()
 	ip := raw.RemoteAddr().(*net.TCPAddr).IP.String()
+	if tcp, ok := raw.(*net.TCPConn); ok {
+		_ = tcp.SetNoDelay(true)
+		_ = tcp.SetKeepAlive(true)
+		_ = tcp.SetKeepAlivePeriod(5 * time.Second)
+	}
 	c := tls.Server(raw, cfg)
-	err := link.Pair(ctx, c, true, func(task context.Context, code string) bool { return ask(task, code, stop, ip) })
+	_, err := link.PairTrusted(ctx, c, true, macTrustStore(), func(task context.Context, code string) bool { return ask(task, code, stop, ip) })
 	if err != nil || !allowed.Load() || ctx.Err() != nil {
 		return
 	}
@@ -376,9 +382,29 @@ func serve(raw net.Conn, cfg *tls.Config) {
 	}
 	link.ReceiveDesktop(c, q, board, files, prefs)
 }
+func macConfigDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "Library", "Application Support", "LinkDesk")
+}
+
+func macTrustStore() *link.TrustStore {
+	dir := macConfigDir()
+	if dir == "" {
+		return nil
+	}
+	return link.LoadTrustStore(filepath.Join(dir, "trusted.json"))
+}
+
 func listen() {
 	defer close(disconnected)
-	cfg, err := link.ServerTLS()
+	idPath := ""
+	if dir := macConfigDir(); dir != "" {
+		idPath = filepath.Join(dir, "identity.json")
+	}
+	cfg, err := link.LoadOrCreateServerTLS(idPath)
 	if err != nil {
 		changes <- func() { netError = "无法初始化加密连接，请重新打开应用" }
 		return

@@ -180,7 +180,11 @@ func TestSilentPeerFailsOpen(t *testing.T) {
 	if !c.checkPeer(time.Now()) {
 		t.Fatal("healthy peer")
 	}
-	c.motion(2, 1, time.Now().Add(1200*time.Millisecond))
+	// Brief 1.2s Wi-Fi/Tailscale jitter should not drop the connection.
+	if !c.checkPeer(time.Now().Add(1200 * time.Millisecond)) {
+		t.Fatal("brief jitter should not disconnect")
+	}
+	c.motion(2, 1, time.Now().Add(3600*time.Millisecond))
 	if !c.timedOut || ctx.Err() == nil || *pos != c.from || c.remote {
 		t.Fatal("stuck after missing heartbeats")
 	}

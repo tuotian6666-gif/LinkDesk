@@ -164,7 +164,7 @@ func (r *Receiver) Apply(f Frame) (Frame, error) {
 	return Frame{}, nil
 }
 
-const Timeout = 2400 * time.Millisecond
+const Timeout = 8000 * time.Millisecond
 
 func Receive(conn net.Conn, s Sink) error {
 	return ReceiveSession(conn, s, nil)

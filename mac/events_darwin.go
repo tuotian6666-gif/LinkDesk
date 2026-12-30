@@ -67,10 +67,17 @@ func (q *quartz) Size() (int32, int32) {
 	d := bounds(mainDisplay())
 	return int32(d.W), int32(d.H)
 }
+func (q *quartz) resetState() {
+	q.pressed = [5]bool{}
+	q.mod = [128]bool{}
+	q.lastTime = time.Time{}
+	q.lastButton = 0
+	q.clickCount = 0
+	q.clicks = [5]int64{}
+}
 func (q *quartz) Active(v bool) {
-	if v {
-		q.lastTime = time.Time{}
-	}
+	// 每次进入或离开 Mac 都彻底清空残留修饰键（特别是 Control 键会触发右键菜单）和鼠标按下状态
+	q.resetState()
 	q.notify(v)
 }
 func (q *quartz) send(ev uintptr) {

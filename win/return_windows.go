@@ -20,7 +20,7 @@ func (c *capture) checkPeer(now time.Time) bool {
 	if t := c.heartbeat.last.Load(); t != nil && t.After(last) {
 		last = *t
 	}
-	if now.Sub(last) <= 1100*time.Millisecond {
+	if now.Sub(last) <= 3500*time.Millisecond {
 		return true
 	}
 	c.timedOut = true
